@@ -68,7 +68,9 @@ Version und blendet sich nach 12 Sekunden aus; «Alle Änderungen» zeigt den Ch
 - **Primeo:** Primeo-Rechnungen für den Abgleich, manuelle Erträge.
 - **Datensammler:** Zählerstände aus Home Assistant (alle 15 Minuten) mit letztem Wert und Status, evcc-Ladevorgänge im Detail.
   Kurze Aussetzer sind normal und erzeugen keine Warnung: Ein Sensor ohne Wert («unavailable», «unknown») wird erst nach
-  einer Stunde gemeldet, Tageszähler von Wechselrichtern (nachts «unknown») erst nach 14 Stunden. Startet Home Assistant
+  einer Stunde gemeldet, Fahrzeugsensoren (Kia-Cloud, nur Anzeige) erst nach 12 Stunden, Tageszähler von
+  Wechselrichtern (nachts «unknown») erst nach 14 Stunden. Jeder Sensor hat eine eigene Meldung, ebenso wenn er wieder
+  Werte liefert. Startet Home Assistant
   neu («Bad Gateway»), wartet der Datensammler nicht jeden Sensor einzeln ab und warnt erst beim zweiten Aussetzer in Folge;
   PV-Prognose und Sensorliste melden sich erst, wenn sie länger nicht abrufbar sind.
 

@@ -1,4 +1,5 @@
 """Web-Oberfläche der vZEV-App (läuft über Home-Assistant-Ingress, daher nur relative Links)."""
+import copy
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 import yaml
-from flask import Flask, abort, redirect, render_template_string, request, send_file
+from flask import Flask, abort, g, has_request_context, redirect, render_template_string, request, send_file
 from werkzeug.utils import secure_filename
 
 import core
@@ -129,8 +130,20 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
 
 
+_CFG_PUFFER = {"stand": None, "wert": None}
+
+
 def config():
-    return core.load_config(CFG)
+    """Einstellungen; neu gelesen nur, wenn sich die Datei geändert hat (eine Seite fragt sie mehrmals ab, und YAML zu
+    lesen ist langsam). Jeder Aufruf bekommt eine eigene Kopie – Änderungen daran wirken nicht auf andere."""
+    try:
+        st = CFG.stat()
+        stand = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return core.load_config(CFG)
+    if _CFG_PUFFER["stand"] != stand:
+        _CFG_PUFFER.update(stand=stand, wert=core.load_config(CFG))
+    return copy.deepcopy(_CFG_PUFFER["wert"])
 
 
 collector = Collector(str(DATA / "messwerte.sqlite"), config)
@@ -146,6 +159,15 @@ _cache = {}
 
 
 def files_key():
+    """Stand aller Eingaben der Berechnung. Innerhalb einer Seitenanfrage nur einmal bestimmt (Dateien und Datenbank)."""
+    if has_request_context() and request.method == "GET":   # beim Speichern immer frisch
+        if "vzev_files_key" not in g:
+            g.vzev_files_key = _files_key()
+        return g.vzev_files_key
+    return _files_key()
+
+
+def _files_key():
     fs = sorted(p for p in PRIMEO.iterdir() if p.is_file())
     return tuple((p.name, p.stat().st_mtime) for p in fs) + ((CFG.name, CFG.stat().st_mtime), preise.stand(collector._db), wp_stand())
 

@@ -857,3 +857,18 @@ def test_lange_abschnitte_auf_dem_handy_klappbar(app):
     h = c.get("/vorschlaege").get_data(as_text=True)
     assert 'class="card klapp" id="ux"' in h and "<h2>So funktioniert es</h2>" in h
     assert '<div class="s">Last 1/5/15' in h                     # Unterzeile klein, nicht als Kennzahl
+
+
+def test_einstellungen_zwischengespeichert(app):
+    """Einstellungen werden nur bei Änderung neu gelesen; jede Abfrage bekommt eine eigene Kopie."""
+    server, c, d, quelle = app
+    a = server.config()
+    a["name"] = "verändert"
+    assert server.config().get("name") != "verändert"
+    text = server.CFG.read_text(encoding="utf-8")
+    server.CFG.write_text(text + "\nux_testwert: 7\n", encoding="utf-8")
+    try:
+        assert server.config().get("ux_testwert") == 7
+    finally:
+        server.CFG.write_text(text, encoding="utf-8")
+    assert "ux_testwert" not in server.config()

@@ -62,12 +62,19 @@ def test_kurzer_aussetzer_ohne_warnung(sammler, monkeypatch, caplog):
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
     sammler.read_now()                             # eine Stunde ohne Wert: jetzt melden – nur das Gateway
     w = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    assert len(w) == 1 and "gateway_waerme" in w[0] and "solis" not in w[0]
-    zustand.clear()
+    assert w == ["Datensammler: keine Werte für sensor.gateway_waerme (unavailable) seit über einer Stunde"]
+    zustand["sensor.zaehler_a"] = "unavailable"     # ein weiterer fällt aus: eigene Meldung, das Gateway nicht noch einmal
+    for _ in range(4):
+        sammler.read_now()
+    w = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(w) == 2 and "zaehler_a" in w[1] and "gateway" not in w[1]
+    del zustand["sensor.gateway_waerme"]
     sammler.read_now()
-    assert any("wieder Werte" in r.getMessage() for r in caplog.records)
+    assert any(r.getMessage() == "Datensammler: sensor.gateway_waerme liefert wieder Werte" for r in caplog.records)
 
 
 def test_geduld():
     assert C.geduld("sensor.solis_inverter_1_solis_energy_today") > 40
     assert C.geduld("sensor.buderus_gateway_1_erzeugte_warme_gesamt") == 4
+    assert C.geduld("sensor.ev3_ev_battery_level", {"sensor.ev3_ev_battery_level"}) == 48
+    assert C.dauer_text(48) == "über 12 Stunden"

@@ -37,13 +37,24 @@ def _zeit(x):
 NEUSTART_HTTP = (502, 503, 504)
 
 
-def geduld(eid):
-    """Wie viele Abrufe (je 15 Minuten) eine Entität fehlen darf, bevor es eine Warnung gibt. Tageszähler von
-    Wechselrichtern sind nachts «unknown», solange das Gerät schläft – das ist kein Fehler."""
+def geduld(eid, kia=()):
+    """Wie viele Abrufe (je 15 Minuten) eine Entität fehlen darf, bevor es eine Warnung gibt.
+    - Tageszähler von Wechselrichtern sind nachts «unknown», solange das Gerät schläft: 14 Stunden.
+    - Fahrzeugsensoren (Kia-Cloud) sind oft stundenlang nicht abrufbar, wenn das Auto schläft oder unterwegs ist;
+      sie dienen nur der Anzeige: 12 Stunden.
+    - alle übrigen (Zähler, Wärme): 1 Stunde."""
     e = eid.lower()
     if any(w in e for w in ("today", "daily", "heute", "tages")):
-        return 56   # 14 Stunden
-    return 4        # 1 Stunde
+        return 56
+    if eid in kia:
+        return 48
+    return 4
+
+
+def dauer_text(abrufe):
+    stunden = abrufe / 4
+    return "über einer Stunde" if stunden <= 1 else f"über {stunden:.0f} Stunden"
+
 
 class Collector:
     def __init__(self, db_path, get_config):
@@ -76,6 +87,9 @@ class Collector:
         if token:
             return SUPERVISOR, token
         return cfg.get("url", "").rstrip("/") + "/api", cfg.get("token")
+
+    def _kia(self):
+        return set(v for v in ((self.get_config().get("homeassistant", {}) or {}).get("kia") or {}).values() if v)
 
     def entities(self):
         ha = self.get_config().get("homeassistant", {})
@@ -138,19 +152,23 @@ class Collector:
         if ents and not rows and all(f.endswith("(keine Antwort)") for f in fehlt):
             raise ConnectionError(f"Home Assistant antwortet nicht ({type(fehler).__name__})")
         # Einzelne Aussetzer (Gateway kurz offline, Neustart) sind normal: erst melden, wenn eine Entität länger fehlt.
+        # Eine Meldung pro Entität (nicht alle in einer Zeile): sonst ergäbe jede neue Kombination eine eigene Meldung,
+        # und die Vorschläge zählten dieselben Sensoren mehrfach.
         serie = getattr(self, "_serie", {})
         fehlend = {f.split(" (")[0]: f for f in fehlt}
         self._serie = serie = {e: serie.get(e, 0) + 1 for e in fehlend}
-        anhaltend = [fehlend[e] for e in sorted(fehlend) if serie[e] >= geduld(e)]
-        meldung = ", ".join(anhaltend)
-        if meldung != getattr(self, "_fehlt", ""):  # nur Änderungen protokollieren
-            if anhaltend:
-                log.warning("Datensammler: keine Werte für %s", meldung)
-            elif getattr(self, "_fehlt", None):
-                log.info("Datensammler: alle Entitäten liefern wieder Werte")
-            self._fehlt = meldung
-        if fehlt and not anhaltend:
-            log.debug("Datensammler: kurz keine Werte für %s", ", ".join(fehlt))
+        gemeldet = getattr(self, "_gemeldet", set())
+        for e in sorted(fehlend):
+            if serie[e] >= geduld(e, self._kia()) and e not in gemeldet:
+                grund = fehlend[e][len(e):].strip(" ()") or "kein Wert"
+                log.warning("Datensammler: keine Werte für %s (%s) seit %s", e, grund, dauer_text(geduld(e, self._kia())))
+                gemeldet.add(e)
+        for e in sorted(gemeldet - set(fehlend)):
+            log.info("Datensammler: %s liefert wieder Werte", e)
+        self._gemeldet = gemeldet & set(fehlend)
+        kurz = [f for f in fehlt if f.split(" (")[0] not in self._gemeldet]
+        if kurz:
+            log.debug("Datensammler: kurz keine Werte für %s", ", ".join(kurz))
         with self._db() as c:
             c.executemany("INSERT OR REPLACE INTO messwerte VALUES (?, ?, ?)", rows)
             c.executemany("INSERT OR REPLACE INTO entitaeten VALUES (?, ?, ?, ?, ?)", meta)

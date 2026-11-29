@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.9
+
+- Datensammler: eine Meldung pro Sensor, der länger keine Werte liefert («… seit über einer Stunde»), und eine, wenn er wieder Werte liefert. Bisher standen alle fehlenden Sensoren in einer Zeile – jede neue Kombination ergab eine eigene Meldung, und die Vorschläge zählten dieselben Sensoren mehrfach.
+- Fahrzeugsensoren (Kia) werden erst nach 12 Stunden ohne Wert gemeldet: Sie kommen über die Cloud des Herstellers und sind oft stundenlang nicht abrufbar, wenn das Auto schläft; sie dienen nur der Anzeige.
+- Übersicht rund dreimal schneller: Die Einstellungen werden nur noch neu gelesen, wenn sich die Datei geändert hat (bisher bis zu fünfmal pro Seite), und der Stand der Eingaben wird pro Seitenaufruf nur einmal bestimmt.
+
 ## 0.20.8
 
 - UX-Check umgesetzt:
