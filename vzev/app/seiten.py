@@ -379,7 +379,52 @@ TARIF_ARTEN = [
     ("grundpreis_zaehler", "Grundpreis pro Zähler", [("chf", "CHF/Monat")], "Grundpreis Netznutzung anteilig, Messtarif, Konzessionsabgabe."),
 ]
 
-TARIFE = """
+# Primeo-Preisblätter, Kundengruppe Basis, Primeo Standard, Region Basel (Rp./kWh bzw. Fr./Monat, ohne MWST).
+# Netzstrom = (Energie + Netznutzung + SDL + Stromreserve + Solidarisierte Kosten + Netzzuschlag) × Konzession × MWST.
+# Grundpreis pro Zähler = (Grundpreis + 4 Messstellen × Messung) × Konzession × MWST / 3 Zähler – wie bisher.
+PREISBLAETTER = {
+    2027: dict(quelle="Primeo Strompreise 2027, Kundengruppe Basis, Primeo Standard, Region Basel",
+               energie=(14.05, 12.80), netz=(13.85, 9.20), sdl=0.19, reserve=0.17, solidarisiert=0.19, netzzuschlag=2.30,
+               konzession=4.1, mwst=8.1, grundpreis=6.00, messung=4.00),
+}
+
+
+def preisblatt(jahr):
+    """Tarife fürs Jahr aus dem Preisblatt, gerundet wie in den Einstellungen; None, wenn keines hinterlegt ist."""
+    p = PREISBLAETTER.get(jahr)
+    if not p:
+        return None
+    f = (1 + p["konzession"] / 100) * (1 + p["mwst"] / 100)
+    zusatz = p["sdl"] + p["reserve"] + p["solidarisiert"] + p["netzzuschlag"]
+    return dict(quelle=p["quelle"], ab=date(jahr, 1, 1),
+                ht=round((p["energie"][0] + p["netz"][0] + zusatz) * f / 100, 6),
+                nt=round((p["energie"][1] + p["netz"][1] + zusatz) * f / 100, 6),
+                grundpreis=round((p["grundpreis"] + 4 * p["messung"]) * f / 3, 2))
+
+
+def preisblatt_offen(cfg, heute=None):
+    """Preisblatt des laufenden oder (ab November) nächsten Jahres, falls dessen Netztarif noch fehlt."""
+    heute = heute or date.today()
+    tar = cfg.get("tarife") or {}
+    for jahr in ([heute.year + 1] if heute.month >= 11 else []) + [heute.year]:
+        pb = preisblatt(jahr)
+        if pb and not any(pd.Timestamp(str(t.get("ab"))) >= pd.Timestamp(pb["ab"]) for t in tar.get("netz") or []):
+            return pb
+    return None
+
+
+PREISBLATT_KARTE = """{% if pb %}<div class="card" style="border-color:var(--warn)"><h2>Neue Primeo-Tarife ab {{ pb.ab.strftime('%d.%m.%Y') }}</h2>
+<p>Aus dem Preisblatt ({{ pb.quelle }}), inkl. Konzessionsabgabe und MWST:</p>
+<table><tr><th class="l">Tarif</th><th>Wert</th></tr>
+<tr><td class="l">Netzstrom HT</td><td>{{ '%.6f'|format(pb.ht) }} CHF/kWh</td></tr>
+<tr><td class="l">Netzstrom NT</td><td>{{ '%.6f'|format(pb.nt) }} CHF/kWh</td></tr>
+<tr><td class="l">Grundpreis pro Zähler</td><td>{{ '%.2f'|format(pb.grundpreis) }} CHF/Monat</td></tr></table>
+<form method="post" action="tarife?teil=preisblatt"><p><button class="primary">Übernehmen</button>
+<span class="muted">Fügt die Einträge ab {{ pb.ab.strftime('%d.%m.%Y') }} hinzu. Der Solarpreis bleibt wie bisher, wenn du ihn nicht änderst;
+die Kontrolle «Solarpreis höchstens 80 %» prüft ihn gegen die neuen Netztarife.</span></p></form></div>{% endif %}
+"""
+
+TARIFE = """{{ pbkarte|safe }}
 <div class="grid" style="margin-bottom:20px">{% for k, label, felder, _ in arten %}<div class="kpi"><div>{{ label }} heute</div>
 <div>{% for f in felder %}{{ heute[k][f[0]] if heute[k][f[0]] is not none else 'offen' }}{{ ' / ' if not loop.last }}{% endfor %}</div></div>{% endfor %}</div>
 {{ preiskarte|safe }}
@@ -404,6 +449,27 @@ def tarife():
         abschnitt_speichern("dynamisch", neu, "Dynamische Strompreise – bearbeitet in der App")
         S.log.info("Preis-Schnittstelle gespeichert: %s (%s, %s)", url, neu["tarif_name"], neu["tarif_typ"] or "alle")
         return redirect("tarife?msg=Gespeichert")
+    if request.method == "POST" and request.args.get("teil") == "preisblatt":
+        pb = preisblatt_offen(cfg)
+        if not pb:
+            return redirect("tarife?msg=Die Tarife sind schon eingetragen")
+        tar = {k: list(v or []) for k, v in (cfg.get("tarife") or {}).items()}
+        ab = pb["ab"]
+        tar["netz"] = sorted([t for t in tar.get("netz", []) if _d(t["ab"]) != ab] + [dict(ab=ab, ht=pb["ht"], nt=pb["nt"])], key=lambda t: _d(t["ab"]))
+        tar["grundpreis_zaehler"] = sorted([t for t in tar.get("grundpreis_zaehler", []) if _d(t["ab"]) != ab] + [dict(ab=ab, chf=pb["grundpreis"])],
+                                           key=lambda t: _d(t["ab"]))
+        if not any(_d(t["ab"]) >= ab for t in tar.get("solar", [])) and tar.get("solar"):
+            letzt = max(tar["solar"], key=lambda t: _d(t["ab"]))   # Solarpreis ausdrücklich fürs neue Jahr weiterführen
+            tar["solar"] = tar["solar"] + [dict(ab=ab, chf=letzt["chf"])]
+        alt = cfg.get("tarife") or {}
+        schluessel = [(k, f) for k, _, fs, _ in TARIF_ARTEN for f, _ in fs]
+        werte = lambda t: lambda d: tuple(_gueltig(t.get(k), d, f) for k, f in schluessel)
+        d = sperre_pruefen(werte(alt), werte(tar), _vzev_start(cfg))
+        if d:
+            return redirect("tarife?c=warn&msg=" + _sperrtext(d))
+        abschnitt_speichern("tarife", tar, "Tarife – bearbeitet in der App, jeder Eintrag gilt ab dem Datum bis zum nächsten")
+        S.log.info("Tarife ab %s aus dem Primeo-Preisblatt übernommen", ab.isoformat())
+        return redirect(f"tarife?msg=Tarife ab {ab.strftime('%d.%m.%Y')} übernommen")
     tar = cfg.get("tarife") or {}
     felder = {k: [dict(key="ab", label="Gültig ab", typ="datum")] + [dict(key=f, label=l, typ="zahl", breite=110) for f, l in fs]
               for k, _, fs, _ in TARIF_ARTEN}
@@ -432,7 +498,7 @@ def tarife():
             return redirect(f"tarife?c=warn&msg=Nicht gespeichert: {e}")
     heute = {k: {f: _gueltig(tar.get(k), date.today(), f) for f, _ in fs} for k, _, fs, _ in TARIF_ARTEN}
     tabellen = {k: editor(k, felder[k], [dict(r, ab=_d(r["ab"])) for r in tar.get(k) or []]) for k, _, _, _ in TARIF_ARTEN}
-    return S.page("Tarife", render_template_string(TARIFE, preiskarte=render_template_string(PREISKARTE, p=preis_infos()), arten=TARIF_ARTEN, heute=heute, tabellen=tabellen, sperre=gesperrt_bis()))
+    return S.page("Tarife", render_template_string(TARIFE, pbkarte=render_template_string(PREISBLATT_KARTE, pb=preisblatt_offen(cfg)), preiskarte=render_template_string(PREISKARTE, p=preis_infos()), arten=TARIF_ARTEN, heute=heute, tabellen=tabellen, sperre=gesperrt_bis()))
 
 
 # --- Primeo -------------------------------------------------------------------

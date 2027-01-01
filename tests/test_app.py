@@ -872,3 +872,40 @@ def test_einstellungen_zwischengespeichert(app):
     finally:
         server.CFG.write_text(text, encoding="utf-8")
     assert "ux_testwert" not in server.config()
+
+
+def test_primeo_preisblatt_2027(app):
+    """Werte aus dem Preisblatt 2027 (Basis, Primeo Standard), gleiche Rechnung wie bisher; Knopf trägt sie ein."""
+    server, c, d, quelle = app
+    import seiten
+    from datetime import date
+    pb = seiten.preisblatt(2027)
+    assert (pb["ht"], pb["nt"], pb["grundpreis"]) == (0.346036, 0.279642, 8.25)
+    cfg = server.config()
+    if seiten.preisblatt_offen(cfg, date(2027, 1, 1)) is None:
+        return   # ein früherer Test hat 2027 schon eingetragen
+    h = c.get("/tarife").get_data(as_text=True)
+    if date.today() >= date(2026, 11, 1):
+        assert "Neue Primeo-Tarife ab 01.01.2027" in h and "0.346036" in h
+    r = c.post("/tarife?teil=preisblatt")
+    if date.today() < date(2026, 11, 1):
+        return
+    from urllib.parse import unquote
+    assert "übernommen" in unquote(r.headers["Location"])
+    t = server.config()["tarife"]
+    n27 = [e for e in t["netz"] if str(e["ab"]) == "2027-01-01"]
+    assert n27 and n27[0]["ht"] == 0.346036 and n27[0]["nt"] == 0.279642
+    assert any(str(e["ab"]) == "2027-01-01" and e["chf"] == 8.25 for e in t["grundpreis_zaehler"])
+    assert any(str(e["ab"]) == "2027-01-01" for e in t["solar"])
+    assert "Neue Primeo-Tarife" not in c.get("/tarife").get_data(as_text=True)
+
+
+def test_tarif_erinnerung_im_januar():
+    import aufgaben
+    from datetime import date
+    cfg = {"tarife": {"netz": [{"ab": "2026-01-01", "ht": 0.3, "nt": 0.2}], "solar": [{"ab": "2026-03-01", "chf": 0.2}],
+                      "grundpreis_zaehler": [{"ab": "2026-03-01", "chf": 8.25}]}}
+    zst = {"n_ueberfaellig": 0}
+    jan = aufgaben.stehende(cfg, zst, date(2027, 1, 5))
+    assert jan and jan[0]["titel"] == "Tarife ab 01.01.2027 eintragen" and not jan[0]["ok"] and "mit einem Knopf" in jan[0]["text"]
+    assert aufgaben.stehende(cfg, zst, date(2027, 4, 5)) == []

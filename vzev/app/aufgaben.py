@@ -139,14 +139,19 @@ def stehende(cfg, zst, heute=None):
     """Aufgaben unabhängig vom Monat: Tarife fürs neue Jahr, überfällige Rechnungen."""
     heute = heute or date.today()
     out = []
-    if heute.month >= 11:
-        nj = date(heute.year + 1, 1, 1)
+    # ab November fürs nächste Jahr; bis Ende Februar noch fürs laufende, falls es über den Jahreswechsel vergessen ging
+    if heute.month >= 11 or heute.month <= 2:
+        nj = date(heute.year + (1 if heute.month >= 11 else 0), 1, 1)
         tar = cfg.get("tarife") or {}
         fehlt = [n for k, n in (("netz", "Netz HT/NT"), ("solar", "Solarpreis"), ("grundpreis_zaehler", "Grundpreis"))
                  if not any(pd.Timestamp(str(t.get("ab"))) >= pd.Timestamp(nj) for t in tar.get(k) or [])]
-        out.append(dict(gruppe="Vor dem Jahreswechsel", titel=f"Tarife ab 01.01.{nj.year} eintragen", ok=not fehlt, link="tarife", knopf="Tarife öffnen",
-                        text=("Eingetragen." if not fehlt else "Fehlt: " + ", ".join(fehlt) + ". Primeo publiziert die Preise im Herbst (Preisblatt);"
-                              " die Solarpreis-Kontrolle (80 %) prüft danach die Grenze.")))
+        import seiten
+        pb = seiten.preisblatt(nj.year)
+        out.append(dict(gruppe="Vor dem Jahreswechsel" if heute.month >= 11 else "Neues Jahr", titel=f"Tarife ab 01.01.{nj.year} eintragen", ok=not fehlt, link="tarife", knopf="Tarife öffnen",
+                        text=("Eingetragen." if not fehlt else "Fehlt: " + ", ".join(fehlt) + "."
+                              + (f" Die Werte aus dem Primeo-Preisblatt {nj.year} lassen sich in «Tarife» mit einem Knopf übernehmen;"
+                                 if pb else " Primeo publiziert die Preise im Herbst (Preisblatt);")
+                              + " die Solarpreis-Kontrolle (80 %) prüft danach die Grenze.")))
     if zst["n_ueberfaellig"]:
         out.append(dict(gruppe="Laufend", titel="Überfällige Rechnungen", ok=False, link="rechnungen", knopf="Rechnungen öffnen",
                         text=f"{zst['n_ueberfaellig']} Rechnung(en) überfällig, CHF {zst['ueberfaellig']:.2f}. Zahlung erfassen oder erinnern."))

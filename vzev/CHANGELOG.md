@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- Primeo-Tarife 2027: Die Seite «Tarife» zeigt die Werte aus dem Preisblatt 2027 (Kundengruppe Basis, Primeo Standard, Region Basel, inkl. Konzessionsabgabe und MWST) und trägt sie mit «Übernehmen» ab 01.01.2027 ein: Netzstrom HT 0.346036, NT 0.279642 CHF/kWh, Grundpreis pro Zähler 8.25 CHF/Monat. Der Solarpreis wird unverändert fürs neue Jahr weitergeführt.
+- Die Aufgabe «Tarife fürs neue Jahr eintragen» bleibt bis Ende Februar stehen, falls die Tarife über den Jahreswechsel noch fehlen (bisher verschwand sie am 1. Januar).
+
 ## 0.20.9
 
 - Datensammler: eine Meldung pro Sensor, der länger keine Werte liefert («… seit über einer Stunde»), und eine, wenn er wieder Werte liefert. Bisher standen alle fehlenden Sensoren in einer Zeile – jede neue Kombination ergab eine eigene Meldung, und die Vorschläge zählten dieselben Sensoren mehrfach.
