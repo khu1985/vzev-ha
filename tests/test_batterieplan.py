@@ -79,3 +79,14 @@ def test_eingestellt_live(monkeypatch):
     assert B.eingestellt(dict(R, backup_soc_entity="number.solis_backup_soc"), Sammler()) == 42.0
     monkeypatch.setattr(requests, "get", lambda url, **k: (_ for _ in ()).throw(requests.ConnectionError()))
     assert B.eingestellt(dict(R, backup_soc_entity="number.solis_backup_soc"), Sammler()) is None
+
+
+def test_ladefenster_aus_plan_schmal():
+    """Mit 13.5 kW reicht eine gute Stunde in den günstigsten Viertelstunden, nicht die ganze Nacht."""
+    r = dict(R, ladeleistung_kw=13.5)
+    preis = lambda h: [16, 15, 14, 15, 17, 18][h] if h < 6 else winter(h)
+    plan = B.planen(tag(preis, tage=1), 20, r)
+    f = B.ladefenster(plan)
+    dauer = sum(x["bis_m"] - x["von_m"] for x in f)
+    assert f and dauer <= 120 and all(x["preis"] < 16 for x in f)
+    assert abs(sum(x["fehlt"] for x in f) - sum(p["netz_kwh"] for p in plan)) < 0.01

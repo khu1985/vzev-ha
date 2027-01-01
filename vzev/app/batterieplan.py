@@ -232,6 +232,23 @@ def berechnen(db, cfg, jetzt=None):
     return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r)
 
 
+def ladefenster(plan, tag=None):
+    """Geplante Netzladung als Zeitfenster (wie prognose.ladefenster): [dict(von_m, bis_m, von, bis, preis, fehlt, start, ende)].
+    fehlt = kWh aus dem Netz. Mit tag nur die Fenster, die an diesem Tag beginnen."""
+    out = []
+    for a in abschnitte(plan):
+        if a["modus"] != "laden" or (tag is not None and a["von"].date() != tag):
+            continue
+        teile = [p for p in plan if a["von"] <= p["zeit"] < a["bis"]]
+        kwh = sum(p["netz_kwh"] for p in teile)
+        preis = sum(p["preis"] * p["netz_kwh"] for p in teile) / kwh if kwh > 0 else a["preis_min"]
+        vm = a["von"].hour * 60 + a["von"].minute
+        bm = vm + int((a["bis"] - a["von"]).total_seconds() // 60)
+        out.append(dict(von_m=vm, bis_m=bm, von=f"{a['von']:%H:%M}", bis=f"{a['bis']:%H:%M}", preis=preis, fehlt=kwh,
+                        start=a["von"], ende=a["bis"]))
+    return out
+
+
 def abschnitte(plan):
     """Plan zu zusammenhängenden Abschnitten gleichen Modus: [dict(von, bis, modus, preis_min, preis_max, netz_kwh, soc_bis)]."""
     out = []

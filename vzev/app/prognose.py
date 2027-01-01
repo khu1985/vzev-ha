@@ -141,9 +141,12 @@ SEITE = """
 <p class="muted">Prognose von Solcast in Halbstunden, gestrichelt mit Bandbreite (10 % / 90 %). Gemessen: PV-Ertrag des Wechselrichters.
 Üblicher Verbrauch: Mittel der letzten 4 Wochen zur gleichen Uhrzeit (1. OG, 2. OG, Allgemein ohne Ladestation).</p></div>
 {% if preis_info %}<div class="card"><h2>Günstig aus dem Netz laden</h2>
-{% if fenster %}<table><tr><th class="l">Zeitfenster</th><th>Ø Preis Rp./kWh</th><th>Fehlt aus PV kWh</th></tr>
+{% if fenster %}<table><tr><th class="l">Zeitfenster</th><th>Ø Preis Rp./kWh</th><th>{{ 'aus dem Netz kWh' if aus_plan else 'Fehlt aus PV kWh' }}</th></tr>
 {% for f in fenster %}<tr><td class="l">{{ f.von }}–{{ f.bis }}</td><td>{{ '%.1f'|format(f.preis) }}</td><td>{{ '%.1f'|format(f.fehlt) }}</td></tr>{% endfor %}</table>
-<p class="muted">Viertelstunden, deren Preis im untersten Viertel zwischen Tiefst- und Höchstpreis liegt und in denen die Solarprognose den üblichen Verbrauch nicht deckt. Nur Anzeige – die App steuert weder Batterie noch Wallbox.</p>
+{% if aus_plan %}<p class="muted">Aus der <a href="batterie#steuerung">Batteriesteuerung</a>: nur so lange, wie die Batterie bei der eingestellten
+Ladeleistung braucht, in den günstigsten Viertelstunden, und nur, wenn der Preis nach Wirkungsgrad und Verschleiss später eingespart wird.
+Die App rechnet nach jeder Ablesung neu.</p>
+{% else %}<p class="muted">Viertelstunden, deren Preis im untersten Viertel zwischen Tiefst- und Höchstpreis liegt und in denen die Solarprognose den üblichen Verbrauch nicht deckt (ohne Ladestand der Batterie keine genauere Planung).</p>{% endif %}
 {% else %}<p>{{ preis_info }}</p>{% endif %}</div>{% endif %}
 <div class="card"><h2>Trefferquote (Prognose vom Vortag)</h2>
 {% if treffer %}<div class="grid" style="margin-bottom:12px">
@@ -286,7 +289,11 @@ def seite():
     gemessen = [(t.hour * 60 + t.minute, float(v) * 4) for t, v in gem.items()]
     verbrauch = ueblicher_verbrauch(db, cfg, heute)
     preis = preise_tag(db, cfg, d)
-    fenster = ladefenster(pv, verbrauch, preis)
+    # Ladefenster aus dem Batterieplan (nur so lange, wie die Batterie wirklich aus dem Netz lädt); ohne Plan die grobe Regel
+    import batterieplan
+    bp = batterieplan.berechnen(db, cfg)
+    aus_plan = bool(bp["plan"])
+    fenster = batterieplan.ladefenster(bp["plan"], d) if aus_plan else ladefenster(pv, verbrauch, preis)
     jetzt = datetime.now()
     chart = diagramme.prognose_tag(pv, gemessen, verbrauch, preis, [(f["von_m"], f["bis_m"]) for f in fenster],
                                    jetzt=(jetzt.hour * 60 + jetzt.minute) if d == heute else None)
@@ -305,14 +312,15 @@ def seite():
         preis_info = ("Strompreise für diesen Tag sind noch nicht publiziert (Primeo ab 18 Uhr für den nächsten Tag)."
                       if d > heute else "Für diesen Tag sind keine dynamischen Strompreise gespeichert (Abruf ab dem unter «Tarife» eingestellten Datum).")
     else:
-        preis_info = "Heute lohnt sich kein Laden aus dem Netz: Die Sonne deckt den Verbrauch in den günstigen Viertelstunden." if not fenster else "ok"
+        preis_info = ("An diesem Tag ist kein Laden aus dem Netz geplant: Sonne und Ladestand reichen, oder der Preisunterschied deckt Wirkungsgrad und Verschleiss nicht."
+                      if not fenster else "ok")
     tr = treffer(db, cfg, heute)
     gueltig = [r["abw"] for r in tr if r["abw"] is not None]
     tq = dict(mittel=sum(gueltig) / len(gueltig) if gueltig else 0, im_band=sum(r["im_band"] for r in tr), n=len(tr))
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, titel=titel, fenster=fenster, preis_info=preis_info,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.3
+
+- Ladefenster aus der Batteriesteuerung: Die Prognose (grüne Fläche und Karte «Günstig aus dem Netz laden») und die Sensoren `guenstig_laden` und `naechstes_ladefenster` zeigen nur noch die geplante Netzladung – so lange, wie die Batterie bei der eingestellten Ladeleistung braucht, in den günstigsten Viertelstunden, mit der Menge aus dem Netz. Bisher zählte jede Viertelstunde im untersten Viertel der Tagesspanne, was oft die halbe Nacht ergab. Ohne Ladestand der Batterie gilt weiterhin die grobe Regel.
+
 ## 0.22.2
 
 - Batterie: zeigt neben der Empfehlung den Backup-SOC, der im Wechselrichter wirklich eingestellt ist (live aus Home Assistant), und meldet, wenn beide abweichen («läuft die Automation?»). Die Entität (Standard `number.solis_backup_soc`) ist in den Einstellungen der Batteriesteuerung änderbar.

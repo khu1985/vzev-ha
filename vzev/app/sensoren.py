@@ -160,15 +160,21 @@ def berechnen(heute=None):
                         {"inkl": "Konzessionsabgabe und MWST", "tief_heute": _r(min(v for _, v in heute_p), 2),
                          "hoch_heute": _r(max(v for _, v in heute_p), 2)}))
         # Ladefenster heute (ab jetzt) und morgen
-        verbrauch = pg.ueblicher_verbrauch(db, cfg, heute)
+        import batterieplan
+        bp = batterieplan.berechnen(db, cfg)
         fenster = []
-        for tag in (heute, heute + timedelta(days=1)):
-            pv = [(t.hour * 60 + t.minute, mi, k50, k10, k90) for t, mi, k50, k10, k90 in pg.tag(db, tag)]
-            for f in pg.ladefenster(pv, verbrauch, pg.preise_tag(db, cfg, tag)):
-                von = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=f["von_m"])
-                bis = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=f["bis_m"])
-                if bis > jetzt:
-                    fenster.append(dict(von=von, bis=bis, preis=round(f["preis"], 2), fehlt_kwh=round(f["fehlt"], 1)))
+        if bp["plan"]:   # wie die Batteriesteuerung: nur die geplante Netzladung
+            fenster = [dict(von=f["start"], bis=f["ende"], preis=round(f["preis"], 2), fehlt_kwh=round(f["fehlt"], 1))
+                       for f in batterieplan.ladefenster(bp["plan"])]
+        else:
+            verbrauch = pg.ueblicher_verbrauch(db, cfg, heute)
+            for tag in (heute, heute + timedelta(days=1)):
+                pv = [(t.hour * 60 + t.minute, mi, k50, k10, k90) for t, mi, k50, k10, k90 in pg.tag(db, tag)]
+                for f in pg.ladefenster(pv, verbrauch, pg.preise_tag(db, cfg, tag)):
+                    von = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=f["von_m"])
+                    bis = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=f["bis_m"])
+                    if bis > jetzt:
+                        fenster.append(dict(von=von, bis=bis, preis=round(f["preis"], 2), fehlt_kwh=round(f["fehlt"], 1)))
         n = fenster[0] if fenster else None
         jetzt_drin = bool(n and n["von"] <= jetzt < n["bis"])
         s.append(Sensor("guenstig_laden", "Günstig aus dem Netz laden", "on" if jetzt_drin else "off", "", "", "", "mdi:battery-charging",
