@@ -31,9 +31,11 @@ def test_bewoelkt_nachts_voll_laden():
 
 
 def test_sonnig_nur_nachladen_was_fehlt_und_nachts_halten():
+    """Strategie «knapp»: nur den berechneten Bedarf."""
+    R = dict(globals()["R"], strategie="knapp")
     plan = B.planen(tag(winter, pv_kw=6.0), 20, R)
     geladen = sum(p["netz_kwh"] for p in plan)
-    bewoelkt = sum(p["netz_kwh"] for p in B.planen(tag(winter), 20, R))
+    bewoelkt = sum(p["netz_kwh"] for p in B.planen(tag(winter), 20, R))  # noqa
     assert 0 < geladen < 15 and geladen < bewoelkt / 3
     assert sum(p["netz_kwh"] for p in plan if p["zeit"].day == 3) < 3   # Sonntag: Solarstrom vom Samstag reicht fast
     nacht2 = [p for p in plan if p["zeit"].day == 3 and p["zeit"].hour < 4]
@@ -83,7 +85,7 @@ def test_eingestellt_live(monkeypatch):
 
 def test_ladefenster_aus_plan_schmal():
     """Mit 13.5 kW reicht eine gute Stunde in den günstigsten Viertelstunden, nicht die ganze Nacht."""
-    r = dict(R, ladeleistung_kw=13.5)
+    r = dict(R, ladeleistung_kw=13.5, strategie="knapp")
     preis = lambda h: [16, 15, 14, 15, 17, 18][h] if h < 6 else winter(h)
     plan = B.planen(tag(preis, tage=1), 20, r)
     f = B.ladefenster(plan)
@@ -106,3 +108,16 @@ def test_sensoren_zur_viertelstunde():
     import sensoren
     assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 5, 52, 0)) == 8 * 60 + 40
     assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 0, 30)) == 14 * 60 + 30 + 40
+
+
+def test_sicher_auffuellen_bis_die_sonne_voll_macht():
+    """Sicher (Standard): nachts so weit laden, dass die Sonne die Batterie noch füllt – mehr Puffer als «knapp»,
+    ohne Solarstrom zu verdrängen und ohne tagsüber teuer nachzuladen."""
+    r = dict(R, ladeleistung_kw=13.5)
+    sicher = B.planen(tag(winter, pv_kw=6.0), 20, dict(r, strategie="sicher"))
+    knapp = B.planen(tag(winter, pv_kw=6.0), 20, dict(r, strategie="knapp"))
+    so = lambda plan: sum(p["netz_kwh"] for p in plan if p["zeit"].day == 3)
+    assert so(sicher) > so(knapp) + 3
+    mittag = [p for p in sicher if p["zeit"].day == 3 and 10 <= p["zeit"].hour < 14]
+    assert max(p["soc"] for p in mittag) > 99                 # die Sonne macht voll
+    assert all(p["netz_kwh"] == 0 for p in sicher if p["preis"] > 16)   # nur in der günstigen Nacht

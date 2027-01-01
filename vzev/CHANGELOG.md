@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- Batteriesteuerung, neues Ladeziel «sicher» (Standard): In der günstigsten Nachtphase lädt die App so weit auf, dass die Sonne die Batterie tagsüber gerade noch ganz füllt – kein Solarstrom wird verdrängt, und der Rest bleibt als Puffer, falls mehr verbraucht wird oder weniger Sonne kommt als prognostiziert. Aufgefüllt wird nur in den günstigsten Viertelstunden (höchstens 1 Rp. über dem Tiefstpreis). «knapp» lädt wie bisher nur den berechneten Bedarf; einstellbar unter «Einstellungen Batteriesteuerung».
+
 ## 0.23.4
 
 - Batteriesteuerung lädt am Anfang der günstigen Phase statt an ihrem Ende: Bei gleichem Preis die erste Viertelstunde der letzten günstigen Phase vor dem Bedarf. Bleibt etwas liegen (Ablesung verspätet, Wechselrichter lädt langsamer), folgen noch günstige Viertelstunden zum Nachladen.

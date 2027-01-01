@@ -18,7 +18,9 @@ Rechnung (pro Viertelstunde, ab jetzt bis zum Ende der bekannten Preise):
 from datetime import date, datetime, timedelta
 
 STANDARD = {"kapazitaet_kwh": 25.0, "reserve_prozent": 15, "max_netz_prozent": 100, "verschleiss_rp": 5.0,
-            "ladeleistung_kw": 5.0, "backup_soc_entity": "number.solis_backup_soc"}
+            "ladeleistung_kw": 5.0, "backup_soc_entity": "number.solis_backup_soc", "strategie": "sicher"}
+STRATEGIEN = {"sicher": "auffüllen, die Sonne macht voll (Puffer für Prognosefehler)",
+              "knapp": "nur den berechneten Bedarf laden"}
 EPS = 1e-6
 
 
@@ -27,6 +29,19 @@ def regeln(cfg):
     r = {**STANDARD, **((cfg.get("batterie") or {}).get("steuerung_regeln") or {})}
     r["wirkungsgrad"] = float(core.speicher_regeln(cfg).get("speicher_wirkungsgrad", 0.9))
     return r
+
+
+def _ueberlauf(e0, r, netz, ueberschuss, bedient):
+    """Solarüberschuss, der nicht mehr in die Batterie passt (kWh) – geht ins Netz."""
+    cap, eta, e_max_netz = r["kapazitaet_kwh"], r["wirkungsgrad"], r["kapazitaet_kwh"] * r["max_netz_prozent"] / 100
+    e, weg = e0, 0.0
+    for t in range(len(netz)):
+        if netz[t] > EPS:
+            e = min(e + netz[t] * eta, max(e, e_max_netz))
+        rein = ueberschuss[t] * eta
+        weg += max(0.0, e + rein - cap)
+        e = min(e + rein, cap) - bedient[t]
+    return weg
 
 
 def _simulieren(e0, r, netz, ueberschuss, bedient):
@@ -136,6 +151,32 @@ def planen(viertel, soc_prozent, r):
             bedient[j] -= menge
         else:
             verlauf = neu
+    # Sicher: in den günstigen Phasen zusätzlich so weit laden, dass die Sonne die Batterie gerade noch füllt – der Rest
+    # bleibt als Puffer, falls mehr verbraucht wird oder weniger Sonne kommt als prognostiziert. Nur wo sich Laden lohnt
+    # (Ladepreis ÷ Wirkungsgrad + Verschleiss unter einem späteren Preis mit Fehlbedarf) und ohne Solarstrom zu verdrängen.
+    if r.get("strategie", "sicher") == "sicher":
+        spaeter_max = [0.0] * n
+        m = 0.0
+        for t in range(n - 1, -1, -1):
+            spaeter_max[t] = m
+            if bedarf[t] > EPS:
+                m = max(m, preis[t])
+        weg0 = _ueberlauf(e0, r, netz, ueber, bedient)
+        guenstig = min(preis) + 1.0   # Puffer nur in den günstigsten Phasen, nicht tagsüber
+        for c in sorted((t for t in range(n) if preis[t] <= guenstig and preis[t] / eta + verschleiss < spaeter_max[t]),
+                        key=lambda t: (round(preis[t], 1), -phase[t], t)):
+            vorher = verlauf[c - 1] if c else e0
+            x = min(max_netz - netz[c], (e_max_netz - vorher) / eta)
+            for _ in range(8):
+                if x <= 0.005:
+                    break
+                netz[c] += x
+                neu = _simulieren(e0, r, netz, ueber, bedient)
+                if neu is not None and _ueberlauf(e0, r, netz, ueber, bedient) <= weg0 + 0.01:
+                    verlauf = neu
+                    break
+                netz[c] -= x
+                x /= 2
     verlauf = _simulieren(e0, r, netz, ueber, bedient) or verlauf
     out = []
     for t, (zeit, p, _, _) in enumerate(viertel):

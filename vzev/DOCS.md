@@ -315,7 +315,10 @@ Wirkungsgrad + Verschleiss*; darunter ist Netzstrom günstiger («halten»). Ene
 bleibt (z. B. Solarstrom vom Vortag), ersetzt geplante Netzladung. Ohne Plan (keine Preise, keine Prognose, Ladestand
 älter als eine Stunde) steht der Sensor auf der Reserve.
 
-Einstellungen auf der Seite «Batterie»: nutzbare Kapazität, Reserve, Ladeziel aus dem Netz, Ladeleistung, Verschleiss
+Ladeziel: **sicher** (Standard) füllt in der günstigsten Nachtphase so weit auf, dass die Sonne die Batterie tagsüber
+gerade noch ganz füllt – der Rest ist Puffer gegen Prognosefehler; **knapp** lädt nur den berechneten Bedarf.
+
+Einstellungen auf der Seite «Batterie»: nutzbare Kapazität, Reserve, Ladeziel aus dem Netz (sicher/knapp, höchstens %), Ladeleistung, Verschleiss
 (Rp. pro kWh aus der Batterie) und die Entität des Backup-SOC im Wechselrichter. Die Seite zeigt den dort eingestellten
 Wert neben der Empfehlung; weichen sie ab, läuft die Automation vermutlich nicht. Die Ladeleistung bestimmt nur, wie viel
 pro Viertelstunde aus dem Netz geladen werden kann (Länge der Ladefenster). Der Wirkungsgrad steht unter Einstellungen → Regeln.

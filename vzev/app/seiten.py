@@ -735,6 +735,7 @@ STEUERUNG_FORM = """<form method="post" action="batterie?teil=steuerung" class="
 <tr><td class="l">Ladeziel aus dem Netz höchstens</td><td class="l"><input aria-label="Ladeziel aus dem Netz höchstens" name="max_netz_prozent" value="{{ r.max_netz_prozent }}" style="width:80px"> %</td></tr>
 <tr><td class="l">Ladeleistung aus dem Netz</td><td class="l"><input aria-label="Ladeleistung aus dem Netz" name="ladeleistung_kw" value="{{ r.ladeleistung_kw }}" style="width:80px"> kW</td></tr>
 <tr><td class="l">Verschleiss</td><td class="l"><input aria-label="Verschleiss" name="verschleiss_rp" value="{{ r.verschleiss_rp }}" style="width:80px"> Rp. pro kWh aus der Batterie</td></tr>
+<tr><td class="l">Ladeziel aus dem Netz</td><td class="l"><select aria-label="Ladeziel aus dem Netz" name="strategie">{% for k, v in strategien.items() %}<option value="{{ k }}"{{ ' selected' if r.strategie == k }}>{{ v }}</option>{% endfor %}</select></td></tr>
 <tr><td class="l">Backup-SOC im Wechselrichter</td><td class="l"><input aria-label="Entität Backup-SOC" name="backup_soc_entity" value="{{ r.backup_soc_entity }}" style="width:260px"> <span class="muted">nur zur Anzeige und Kontrolle</span></td></tr>
 </table><p><button class="primary">Speichern</button> <span class="muted">Wirkungsgrad ({{ (r.wirkungsgrad * 100)|round(0)|int }} %) unter Einstellungen → Regeln.</span></p></form>
 """
@@ -777,7 +778,8 @@ def batterie():
             f = lambda k: float((request.form.get(k) or "0").replace(",", "."))
             neu = {"kapazitaet_kwh": f("kapazitaet_kwh"), "reserve_prozent": int(f("reserve_prozent")), "max_netz_prozent": int(f("max_netz_prozent")),
                    "ladeleistung_kw": f("ladeleistung_kw"), "verschleiss_rp": f("verschleiss_rp"),
-                   "backup_soc_entity": (request.form.get("backup_soc_entity") or "").strip() or batterieplan.STANDARD["backup_soc_entity"]}
+                   "backup_soc_entity": (request.form.get("backup_soc_entity") or "").strip() or batterieplan.STANDARD["backup_soc_entity"],
+                   "strategie": request.form.get("strategie") if request.form.get("strategie") in batterieplan.STRATEGIEN else "sicher"}
             if not (1 <= neu["kapazitaet_kwh"] <= 500 and 0 <= neu["reserve_prozent"] < neu["max_netz_prozent"] <= 100
                     and 0 < neu["ladeleistung_kw"] <= 100 and 0 <= neu["verschleiss_rp"] <= 50):
                 raise ValueError("Kapazität 1–500 kWh, Reserve unter dem Ladeziel (höchstens 100 %), Ladeleistung über 0, Verschleiss 0–50 Rp.")
@@ -797,7 +799,7 @@ def batterie():
     ist = batterieplan.eingestellt(bp["regeln"], S.collector) if bp["soc"] is not None else None
     plan_html = render_template_string(BATTERIEPLAN, bp=bp, ist=ist, ab=batterieplan.abschnitte(bp["plan"])[:16], praefix=sensoren.einstellungen(cfg)[1])
     return S.page("Batterie", plan_html + render_template_string(BATTERIE, r=r, monate=monate, akt=akt, monat=date.today().strftime("%m.%Y"), p=preis_infos(),
-                                                     soc=soc, **statistik_formular(cfg)) + render_template_string(STEUERUNG_FORM, r=bp["regeln"]))
+                                                     soc=soc, **statistik_formular(cfg)) + render_template_string(STEUERUNG_FORM, r=bp["regeln"], strategien=batterieplan.STRATEGIEN))
 
 
 def preis_infos():
