@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.2
+
+- Batterie: zeigt neben der Empfehlung den Backup-SOC, der im Wechselrichter wirklich eingestellt ist (live aus Home Assistant), und meldet, wenn beide abweichen («läuft die Automation?»). Die Entität (Standard `number.solis_backup_soc`) ist in den Einstellungen der Batteriesteuerung änderbar.
+
 ## 0.22.1
 
 - Strompreise überall als Endpreis: Die Preiskarte unter «Tarife» zeigt – wie Prognose und Batteriesteuerung – den Preis inkl. Konzessionsabgabe und MWST, wie er auf der Stromrechnung steht (bisher den Rohpreis der Schnittstelle). Legende und Tooltip im Prognose-Diagramm heissen «Endpreis».

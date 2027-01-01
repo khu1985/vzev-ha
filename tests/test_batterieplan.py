@@ -64,3 +64,18 @@ def test_schnell_genug():
     t = time.time()
     B.planen(tag(winter, tage=2), 50, R)
     assert time.time() - t < 1.0
+
+
+def test_eingestellt_live(monkeypatch):
+    import requests
+
+    class A:
+        def raise_for_status(self): pass
+        def json(self): return {"state": "42.0"}
+
+    class Sammler:
+        def _ha(self): return "http://ha/api", "x"
+    monkeypatch.setattr(requests, "get", lambda url, **k: A() if url.endswith("/number.solis_backup_soc") else None)
+    assert B.eingestellt(dict(R, backup_soc_entity="number.solis_backup_soc"), Sammler()) == 42.0
+    monkeypatch.setattr(requests, "get", lambda url, **k: (_ for _ in ()).throw(requests.ConnectionError()))
+    assert B.eingestellt(dict(R, backup_soc_entity="number.solis_backup_soc"), Sammler()) is None

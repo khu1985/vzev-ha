@@ -18,7 +18,7 @@ Rechnung (pro Viertelstunde, ab jetzt bis zum Ende der bekannten Preise):
 from datetime import date, datetime, timedelta
 
 STANDARD = {"kapazitaet_kwh": 25.0, "reserve_prozent": 15, "max_netz_prozent": 100, "verschleiss_rp": 5.0,
-            "ladeleistung_kw": 5.0}
+            "ladeleistung_kw": 5.0, "backup_soc_entity": "number.solis_backup_soc"}
 EPS = 1e-6
 
 
@@ -203,6 +203,23 @@ def aktueller_soc(db, cfg):
             return None   # zu alt: lieber keine Empfehlung als eine falsche
         return float(row[0])
     except (TypeError, ValueError):
+        return None
+
+
+def eingestellt(r, collector):
+    """Backup-SOC, der im Wechselrichter eingestellt ist (live aus Home Assistant); None, wenn nicht abrufbar."""
+    import requests
+    e = r.get("backup_soc_entity")
+    if not e:
+        return None
+    try:
+        base, token = collector._ha()
+        if not token:
+            return None
+        a = requests.get(f"{base}/states/{e}", headers={"Authorization": f"Bearer {token}"}, timeout=5)
+        a.raise_for_status()
+        return float(a.json().get("state"))
+    except Exception:  # noqa: BLE001 – nur Anzeige
         return None
 
 

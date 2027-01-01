@@ -705,6 +705,8 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
 {% if bp.soc is none %}<p class="muted">Kein aktueller Ladestand vom Wechselrichter (Sensor «batterie_soc» unter Einstellungen → Zähler).</p>
 {% else %}<div class="grid" style="margin-bottom:14px">
  <div class="kpi"><div class="t">Backup-SOC jetzt</div><div class="v">{{ bp.backup_soc }} %</div><div class="s">{{ bp.modus }} – {{ bp.grund }}</div></div>
+ <div class="kpi"><div class="t">Eingestellt im Wechselrichter</div><div class="v">{{ '%.0f %%'|format(ist) if ist is not none else '–' }}</div>
+  <div class="s">{% if ist is none %}{{ bp.regeln.backup_soc_entity }} nicht abrufbar{% elif ist|round|int == bp.backup_soc %}stimmt mit der Empfehlung überein{% else %}weicht ab – läuft die Automation?{% endif %}</div></div>
  <div class="kpi"><div class="t">Ladestand</div><div class="v">{{ '%.0f'|format(bp.soc) }} %</div><div class="s">{{ '%.1f'|format(bp.soc / 100 * bp.regeln.kapazitaet_kwh) }} von {{ bp.regeln.kapazitaet_kwh|round(1) }} kWh</div></div>
 </div>
 {% if ab %}<div class="scroll"><table><tr><th class="l">Zeit</th><th class="l">Plan</th><th>Preis Rp./kWh</th><th>aus dem Netz kWh</th><th>Ladestand danach</th></tr>
@@ -726,6 +728,7 @@ STEUERUNG_FORM = """<form method="post" action="batterie?teil=steuerung" class="
 <tr><td class="l">Ladeziel aus dem Netz höchstens</td><td class="l"><input aria-label="Ladeziel aus dem Netz höchstens" name="max_netz_prozent" value="{{ r.max_netz_prozent }}" style="width:80px"> %</td></tr>
 <tr><td class="l">Ladeleistung aus dem Netz</td><td class="l"><input aria-label="Ladeleistung aus dem Netz" name="ladeleistung_kw" value="{{ r.ladeleistung_kw }}" style="width:80px"> kW</td></tr>
 <tr><td class="l">Verschleiss</td><td class="l"><input aria-label="Verschleiss" name="verschleiss_rp" value="{{ r.verschleiss_rp }}" style="width:80px"> Rp. pro kWh aus der Batterie</td></tr>
+<tr><td class="l">Backup-SOC im Wechselrichter</td><td class="l"><input aria-label="Entität Backup-SOC" name="backup_soc_entity" value="{{ r.backup_soc_entity }}" style="width:260px"> <span class="muted">nur zur Anzeige und Kontrolle</span></td></tr>
 </table><p><button class="primary">Speichern</button> <span class="muted">Wirkungsgrad ({{ (r.wirkungsgrad * 100)|round(0)|int }} %) unter Einstellungen → Regeln.</span></p></form>
 """
 
@@ -766,7 +769,8 @@ def batterie():
         try:
             f = lambda k: float((request.form.get(k) or "0").replace(",", "."))
             neu = {"kapazitaet_kwh": f("kapazitaet_kwh"), "reserve_prozent": int(f("reserve_prozent")), "max_netz_prozent": int(f("max_netz_prozent")),
-                   "ladeleistung_kw": f("ladeleistung_kw"), "verschleiss_rp": f("verschleiss_rp")}
+                   "ladeleistung_kw": f("ladeleistung_kw"), "verschleiss_rp": f("verschleiss_rp"),
+                   "backup_soc_entity": (request.form.get("backup_soc_entity") or "").strip() or batterieplan.STANDARD["backup_soc_entity"]}
             if not (1 <= neu["kapazitaet_kwh"] <= 500 and 0 <= neu["reserve_prozent"] < neu["max_netz_prozent"] <= 100
                     and 0 < neu["ladeleistung_kw"] <= 100 and 0 <= neu["verschleiss_rp"] <= 50):
                 raise ValueError("Kapazität 1–500 kWh, Reserve unter dem Ladeziel (höchstens 100 %), Ladeleistung über 0, Verschleiss 0–50 Rp.")
@@ -783,7 +787,8 @@ def batterie():
     akt = monate[0] if monate and monate[0]["monat"] == date.today().strftime("%m.%Y") else dict(geladen=None, entladen=None)
     bp = batterieplan.berechnen(S.collector._db, cfg)
     import sensoren
-    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ab=batterieplan.abschnitte(bp["plan"])[:16], praefix=sensoren.einstellungen(cfg)[1])
+    ist = batterieplan.eingestellt(bp["regeln"], S.collector) if bp["soc"] is not None else None
+    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ist=ist, ab=batterieplan.abschnitte(bp["plan"])[:16], praefix=sensoren.einstellungen(cfg)[1])
     return S.page("Batterie", plan_html + render_template_string(BATTERIE, r=r, monate=monate, akt=akt, monat=date.today().strftime("%m.%Y"), p=preis_infos(),
                                                      soc=soc, **statistik_formular(cfg)) + render_template_string(STEUERUNG_FORM, r=bp["regeln"]))
 

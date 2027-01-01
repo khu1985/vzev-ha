@@ -316,7 +316,9 @@ bleibt (z. B. Solarstrom vom Vortag), ersetzt geplante Netzladung. Ohne Plan (ke
 älter als eine Stunde) steht der Sensor auf der Reserve.
 
 Einstellungen auf der Seite «Batterie»: nutzbare Kapazität, Reserve, Ladeziel aus dem Netz, Ladeleistung, Verschleiss
-(Rp. pro kWh aus der Batterie). Der Wirkungsgrad steht unter Einstellungen → Regeln.
+(Rp. pro kWh aus der Batterie) und die Entität des Backup-SOC im Wechselrichter. Die Seite zeigt den dort eingestellten
+Wert neben der Empfehlung; weichen sie ab, läuft die Automation vermutlich nicht. Die Ladeleistung bestimmt nur, wie viel
+pro Viertelstunde aus dem Netz geladen werden kann (Länge der Ladefenster). Der Wirkungsgrad steht unter Einstellungen → Regeln.
 
 Automation in Home Assistant (Entität des Backup-SOC je nach Solis-Integration, z. B. `number.solis_backup_soc`):
 

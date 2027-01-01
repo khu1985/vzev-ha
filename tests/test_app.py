@@ -929,9 +929,11 @@ def test_batteriesteuerung_seite_und_einstellungen(app):
     h = c.get("/batterie").get_data(as_text=True)
     assert "Batteriesteuerung" in h and "Einstellungen Batteriesteuerung" in h and "_batterie_backup_soc" in h
     r = c.post("/batterie?teil=steuerung", data={"kapazitaet_kwh": "25", "reserve_prozent": "15", "max_netz_prozent": "100",
-                                                 "ladeleistung_kw": "5", "verschleiss_rp": "5"})
+                                                 "ladeleistung_kw": "13.5", "verschleiss_rp": "5", "backup_soc_entity": "number.solis_backup_soc"})
     assert "Gespeichert" in r.headers["Location"]
-    assert server.config()["batterie"]["steuerung_regeln"]["verschleiss_rp"] == 5.0
+    sr = server.config()["batterie"]["steuerung_regeln"]
+    assert sr["verschleiss_rp"] == 5.0 and sr["ladeleistung_kw"] == 13.5 and sr["backup_soc_entity"] == "number.solis_backup_soc"
+    assert "Backup-SOC im Wechselrichter" in c.get("/batterie").get_data(as_text=True)
     r = c.post("/batterie?teil=steuerung", data={"kapazitaet_kwh": "25", "reserve_prozent": "90", "max_netz_prozent": "80",
                                                  "ladeleistung_kw": "5", "verschleiss_rp": "5"})
     assert "c=warn" in r.headers["Location"]
