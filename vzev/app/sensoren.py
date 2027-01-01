@@ -179,6 +179,18 @@ def berechnen(heute=None):
                                             "fehlt_kwh": n["fehlt_kwh"] if n else None,
                                             "fenster": [{"von": f["von"].isoformat(), "bis": f["bis"].isoformat(), "preis": f["preis"]} for f in fenster[:8]]}))
     sicher(strompreis)
+
+    def batterie():
+        import batterieplan
+        if not ((cfg.get("homeassistant") or {}).get("solis") or {}).get("batterie_soc"):
+            return
+        bp = batterieplan.berechnen(S.collector._db, cfg)   # ohne Plan: Reserve – nie einen alten Ladebefehl stehen lassen
+        ab = batterieplan.abschnitte(bp["plan"])
+        s.append(Sensor("batterie_backup_soc", "Batterie Backup-SOC empfohlen", bp["backup_soc"], "%", "", "measurement", "mdi:battery-sync",
+                        {"modus": bp["modus"], "grund": bp["grund"], "ladestand": _r(bp["soc"], 0),
+                         "plan": [{"von": a["von"].isoformat(), "bis": a["bis"].isoformat(), "modus": a["modus"],
+                                   "netz_kwh": _r(a["netz_kwh"], 1), "ladestand": _r(a["soc_bis"], 0)} for a in ab[:8]]}))
+    sicher(batterie)
     return s
 
 

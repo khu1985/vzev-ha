@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0
+
+- Batteriesteuerung für den dynamischen Tarif: Die App plant pro Viertelstunde «laden», «halten» oder «normal» und schreibt den passenden Backup-SOC als `sensor.vzev_batterie_backup_soc` nach Home Assistant. Eine einfache Automation übernimmt ihn in den Wechselrichter (Modus «Backup/Reserve»).
+  - Geladen wird nur, wenn Ladepreis ÷ Wirkungsgrad + Verschleiss unter dem Preis liegt, den die Ladung später ersetzt; entladen nur, wenn Netzstrom teurer ist als die Batterie («halten» sonst).
+  - Bewölkt: nachts bis zu 100 % laden, die Batterie für die teuersten Stunden aufsparen. Sonnig: nur nachladen, was die Sonne nicht liefert; Solarstrom vom Vortag über die Nacht halten statt ihn billig zu verbrauchen.
+  - Seite «Batterie»: aktueller Backup-SOC mit Grund, Plan der nächsten Stunden, Einstellungen (Kapazität 25 kWh, Reserve 15 %, Ladeziel 100 %, Ladeleistung 5 kW, Verschleiss 5 Rp./kWh).
+  - Ohne Plan (keine Preise oder Prognose, Ladestand älter als eine Stunde) steht der Sensor auf der Reserve – nie bleibt ein alter Ladebefehl stehen.
+
 ## 0.21.1
 
 - Tagesdiagramme auf dem Handy (Prognose, dynamische Preise): zeigen beim Öffnen die aktuelle Uhrzeit – bei «Morgen» das erste Ladefenster – statt ans Ende des Tages zu springen. Bisher sah man morgens nur den Nachmittag, nicht das laufende Ladefenster.

@@ -701,6 +701,34 @@ ab <input type="date" name="ab" value="{{ statistik_ab }}" aria-label="Statistik
 <p class="muted">Home Assistant speichert die Tageszähler des Wechselrichters stündlich und dauerhaft. Übernommen wird nur, was vor der
 ersten eigenen Ablesung liegt; eigene Werte bleiben unverändert.</p></div>{% endif %}"""
 
+BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
+{% if bp.soc is none %}<p class="muted">Kein aktueller Ladestand vom Wechselrichter (Sensor «batterie_soc» unter Einstellungen → Zähler).</p>
+{% else %}<div class="grid" style="margin-bottom:14px">
+ <div class="kpi"><div class="t">Backup-SOC jetzt</div><div class="v">{{ bp.backup_soc }} %</div><div class="s">{{ bp.modus }} – {{ bp.grund }}</div></div>
+ <div class="kpi"><div class="t">Ladestand</div><div class="v">{{ '%.0f'|format(bp.soc) }} %</div><div class="s">{{ '%.1f'|format(bp.soc / 100 * bp.regeln.kapazitaet_kwh) }} von {{ bp.regeln.kapazitaet_kwh|round(1) }} kWh</div></div>
+</div>
+{% if ab %}<div class="scroll"><table><tr><th class="l">Zeit</th><th class="l">Plan</th><th>Preis Rp./kWh</th><th>aus dem Netz kWh</th><th>Ladestand danach</th></tr>
+{% for a in ab %}<tr><td class="l">{{ a.von.strftime('%a %H:%M')|replace('Mon','Mo')|replace('Tue','Di')|replace('Wed','Mi')|replace('Thu','Do')|replace('Fri','Fr')|replace('Sat','Sa')|replace('Sun','So') }}–{{ a.bis.strftime('%H:%M') }}</td>
+<td class="l">{{ {'laden': 'aus dem Netz laden', 'halten': 'halten (Netz günstiger)', 'entladen': 'entladen', 'normal': 'normal (Sonne)'}[a.modus] }}</td>
+<td>{{ '%.1f'|format(a.preis_min) }}{% if a.preis_max - a.preis_min > 0.05 %}–{{ '%.1f'|format(a.preis_max) }}{% endif %}</td>
+<td>{{ '%.1f'|format(a.netz_kwh) if a.netz_kwh > 0.05 else '' }}</td><td>{{ '%.0f'|format(a.soc_bis) }} %</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">Noch kein Plan: dafür braucht es dynamische Preise, PV-Prognose und den üblichen Verbrauch.</p>{% endif %}{% endif %}
+<p class="muted">Die App schreibt den empfohlenen Wert als <code>sensor.{{ praefix }}_batterie_backup_soc</code>. Eine Automation setzt damit den Backup-SOC
+des Wechselrichters (Modus «Backup/Reserve»): <b>laden</b> = Ladeziel, der Wechselrichter lädt aus dem Netz; <b>halten</b> = aktueller Ladestand,
+das Haus nimmt Netzstrom; sonst die Reserve. Aus dem Netz geladen wird nur, wenn Ladepreis ÷ Wirkungsgrad + Verschleiss unter dem Preis liegt,
+zu dem die Batterie später entlädt; entladen nur, wenn der Preis über dem günstigsten Ladepreis ÷ Wirkungsgrad + Verschleiss liegt.
+Grundlage sind Prognosen – weicht die Sonne ab, rechnet die App nach jeder Ablesung neu.</p></div>
+"""
+
+STEUERUNG_FORM = """<form method="post" action="batterie?teil=steuerung" class="card"><h2>Einstellungen Batteriesteuerung</h2><table class="form">
+<tr><td class="l">Nutzbare Kapazität</td><td class="l"><input aria-label="Nutzbare Kapazität" name="kapazitaet_kwh" value="{{ r.kapazitaet_kwh }}" style="width:80px"> kWh</td></tr>
+<tr><td class="l">Reserve</td><td class="l"><input aria-label="Reserve" name="reserve_prozent" value="{{ r.reserve_prozent }}" style="width:80px"> % <span class="muted">nie darunter entladen (Notstrom)</span></td></tr>
+<tr><td class="l">Ladeziel aus dem Netz höchstens</td><td class="l"><input aria-label="Ladeziel aus dem Netz höchstens" name="max_netz_prozent" value="{{ r.max_netz_prozent }}" style="width:80px"> %</td></tr>
+<tr><td class="l">Ladeleistung aus dem Netz</td><td class="l"><input aria-label="Ladeleistung aus dem Netz" name="ladeleistung_kw" value="{{ r.ladeleistung_kw }}" style="width:80px"> kW</td></tr>
+<tr><td class="l">Verschleiss</td><td class="l"><input aria-label="Verschleiss" name="verschleiss_rp" value="{{ r.verschleiss_rp }}" style="width:80px"> Rp. pro kWh aus der Batterie</td></tr>
+</table><p><button class="primary">Speichern</button> <span class="muted">Wirkungsgrad ({{ (r.wirkungsgrad * 100)|round(0)|int }} %) unter Einstellungen → Regeln.</span></p></form>
+"""
+
 
 def statistik_formular(cfg):
     """Werte für das Formular «Ältere Werte holen»: nur mit Wechselrichter-Sensoren; Vorschlag ab vZEV-Start."""
@@ -732,13 +760,32 @@ def solis_monate(cfg):
 
 
 def batterie():
+    import batterieplan
     cfg = S.config()
+    if request.method == "POST" and request.args.get("teil") == "steuerung":
+        try:
+            f = lambda k: float((request.form.get(k) or "0").replace(",", "."))
+            neu = {"kapazitaet_kwh": f("kapazitaet_kwh"), "reserve_prozent": int(f("reserve_prozent")), "max_netz_prozent": int(f("max_netz_prozent")),
+                   "ladeleistung_kw": f("ladeleistung_kw"), "verschleiss_rp": f("verschleiss_rp")}
+            if not (1 <= neu["kapazitaet_kwh"] <= 500 and 0 <= neu["reserve_prozent"] < neu["max_netz_prozent"] <= 100
+                    and 0 < neu["ladeleistung_kw"] <= 100 and 0 <= neu["verschleiss_rp"] <= 50):
+                raise ValueError("Kapazität 1–500 kWh, Reserve unter dem Ladeziel (höchstens 100 %), Ladeleistung über 0, Verschleiss 0–50 Rp.")
+        except ValueError as e:
+            return redirect("batterie?c=warn&msg=" + str(e))
+        b = dict(cfg.get("batterie") or {})
+        b["steuerung_regeln"] = neu
+        abschnitt_speichern("batterie", b)
+        S.log.info("Batteriesteuerung geändert")
+        return redirect("batterie?msg=Gespeichert#steuerung")
     r = cfg.get("batterie") or {}
     r = {"netzladung_zahlt": "betreiber", "entladung_netzanteil": "offen", "dynamisch_ab": "2027-01-01", **r}
     monate, soc = solis_monate(cfg)
     akt = monate[0] if monate and monate[0]["monat"] == date.today().strftime("%m.%Y") else dict(geladen=None, entladen=None)
-    return S.page("Batterie", render_template_string(BATTERIE, r=r, monate=monate, akt=akt, monat=date.today().strftime("%m.%Y"), p=preis_infos(),
-                                                     soc=soc, **statistik_formular(cfg)))
+    bp = batterieplan.berechnen(S.collector._db, cfg)
+    import sensoren
+    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ab=batterieplan.abschnitte(bp["plan"])[:16], praefix=sensoren.einstellungen(cfg)[1])
+    return S.page("Batterie", plan_html + render_template_string(BATTERIE, r=r, monate=monate, akt=akt, monat=date.today().strftime("%m.%Y"), p=preis_infos(),
+                                                     soc=soc, **statistik_formular(cfg)) + render_template_string(STEUERUNG_FORM, r=bp["regeln"]))
 
 
 def preis_infos():

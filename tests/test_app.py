@@ -921,3 +921,17 @@ def test_tagesdiagramm_fokus():
     f_fenster = float(morgen.split('data-fokus="')[1].split('"')[0])
     assert f_fenster < f_jetzt < 0.5
     assert 'data-fokus=' in diagramme.tagesverlauf([("Heute", "#000", [(0, 10), (15, 12)])], fokus=600)
+
+
+def test_batteriesteuerung_seite_und_einstellungen(app):
+    server, c, d, quelle = app
+    warten(server)
+    h = c.get("/batterie").get_data(as_text=True)
+    assert "Batteriesteuerung" in h and "Einstellungen Batteriesteuerung" in h and "_batterie_backup_soc" in h
+    r = c.post("/batterie?teil=steuerung", data={"kapazitaet_kwh": "25", "reserve_prozent": "15", "max_netz_prozent": "100",
+                                                 "ladeleistung_kw": "5", "verschleiss_rp": "5"})
+    assert "Gespeichert" in r.headers["Location"]
+    assert server.config()["batterie"]["steuerung_regeln"]["verschleiss_rp"] == 5.0
+    r = c.post("/batterie?teil=steuerung", data={"kapazitaet_kwh": "25", "reserve_prozent": "90", "max_netz_prozent": "80",
+                                                 "ladeleistung_kw": "5", "verschleiss_rp": "5"})
+    assert "c=warn" in r.headers["Location"]

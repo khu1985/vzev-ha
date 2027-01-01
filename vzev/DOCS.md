@@ -55,7 +55,7 @@ Version und blendet sich nach 12 Sekunden aus; «Alle Änderungen» zeigt den Ch
 - **Verlauf:** pro Zähler Verbrauch, Solar/Netz und Kosten pro Monat, beim 1. OG nach Mietverhältnis gruppiert. Reiter **Batterie**: geladen (aus Solarstrom und aus dem Netz) und entladen pro Monat mit Wirkungsgrad, dazu ab dem Start des Speichermodells Netzladung, Netzstrom aus dem Speicher, Ladekosten und Ergebnis. «Ältere Werte holen» übernimmt die Tageszähler des Wechselrichters rückwirkend aus der Langzeit-Statistik von Home Assistant (nur vor der ersten eigenen Ablesung).
 - **Wertschöpfung:** Ertrag des Betreibers pro Monat nach Quelle (Verkauf an Mieter, Eigenverbrauch, Rücklieferung, Gutschriften), kumuliert, Verwendung des Solarstroms und Wert pro kWh; filterbar nach Jahr.
 - **Prognose:** PV-Prognose aus der Solcast-Integration (heute, morgen, folgende Tage) mit Bandbreite, gemessenem Ertrag, üblichem Verbrauch und dynamischem Strompreis; Zeitfenster «günstig aus dem Netz laden»; Trefferquote der Prognose vom Vortag.
-- **Batterie:** Monatswerte des Speichers (geladen, entladen, Wirkungsgrad) aus den Solis-Daten. Für die Abrechnung zählt die Netzladung aus den Primeo-Lastgängen (siehe «Dynamische Strompreise»).
+- **Batterie:** Monatswerte des Speichers (geladen, entladen, Wirkungsgrad) aus den Solis-Daten. Für die Abrechnung zählt die Netzladung aus den Primeo-Lastgängen (siehe «Dynamische Strompreise»). Oben die **Batteriesteuerung** (siehe unten).
 
 **Abrechnung**
 - **Rechnungen:** Quartal und Rechnungsdatum wählen und erstellen – pro Mietverhältnis eine Rechnung mit QR-Einzahlungsschein, dazu eine Gesamtrechnung Allgemeinstrom für die Nebenkostenabrechnung. Ab 2027 zusätzlich die Spalte «Speicher NT» und die Zeile «Bonus dynamischer Stromtarif», sobald sie vorkommen. Darunter **Rechnungen und Zahlungen**: offene und überfällige Beträge, Zahlungen erfassen oder entfernen, Rechnungsdatum und Fälligkeit ändern.
@@ -295,3 +295,48 @@ Die App verbindet sich nur mit Home Assistant, evcc (im lokalen Netz) und der ei
 
 Im Home Assistant beantwortet die App nur Anfragen des Ingress-Proxys (172.30.32.2); andere Apps im internen Netz
 erhalten «403». Lokal zum Entwickeln (ohne `SUPERVISOR_TOKEN`) ist sie offen.
+
+## Batteriesteuerung (dynamischer Tarif)
+
+Die App plant pro Viertelstunde, ab jetzt bis zum Ende der bekannten Preise, was die Batterie tun soll, und schreibt
+den passenden **Backup-SOC** als `sensor.vzev_batterie_backup_soc` nach Home Assistant (Attribute: `modus`, `grund`,
+`ladestand`, `plan`). Der Wechselrichter bleibt dabei immer im Modus «Backup/Reserve - No Timed Charge/Discharge»:
+
+| Modus | Backup-SOC | Wirkung |
+|---|---|---|
+| laden | Ladeziel (bis höchstens «Ladeziel aus dem Netz») | lädt aus dem Netz |
+| halten | aktueller Ladestand − 1 % | Batterie entlädt nicht, das Haus nimmt Netzstrom |
+| normal | Reserve | Eigenverbrauch |
+
+Rechnung: Fehlbedarf = üblicher Verbrauch − PV-Prognose (P50). Die Batterie deckt zuerst die teuersten Viertelstunden.
+Aus dem Netz geladen wird in der günstigsten Viertelstunde davor, aber nur, wenn *Ladepreis ÷ Wirkungsgrad +
+Verschleiss* unter dem Preis liegt, den die Ladung später ersetzt. Entladen wird nur über *günstigster Ladepreis ÷
+Wirkungsgrad + Verschleiss*; darunter ist Netzstrom günstiger («halten»). Energie, die ohnehin in der Batterie
+bleibt (z. B. Solarstrom vom Vortag), ersetzt geplante Netzladung. Ohne Plan (keine Preise, keine Prognose, Ladestand
+älter als eine Stunde) steht der Sensor auf der Reserve.
+
+Einstellungen auf der Seite «Batterie»: nutzbare Kapazität, Reserve, Ladeziel aus dem Netz, Ladeleistung, Verschleiss
+(Rp. pro kWh aus der Batterie). Der Wirkungsgrad steht unter Einstellungen → Regeln.
+
+Automation in Home Assistant (Entität des Backup-SOC je nach Solis-Integration, z. B. `number.solis_backup_soc`):
+
+```yaml
+alias: Batterie nach vZEV-Plan
+triggers:
+  - trigger: state
+    entity_id: sensor.vzev_batterie_backup_soc
+  - trigger: homeassistant
+    event: start
+conditions:
+  - condition: template
+    value_template: "{{ states('sensor.vzev_batterie_backup_soc') | is_number }}"
+actions:
+  - action: number.set_value
+    target: {entity_id: number.solis_backup_soc}
+    data: {value: "{{ states('sensor.vzev_batterie_backup_soc') | int }}"}
+mode: restart
+```
+
+Abrechnung: Netzstrom, der über die Batterie im Haus verbraucht wird, steht auf der Rechnung als «Speicher» zum
+vZEV-Preis (zuerst geladen, zuerst verbraucht); das Laden aus dem Netz bezahlt der Betreiber.
+

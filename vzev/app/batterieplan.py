@@ -1,0 +1,229 @@
+"""Batterieplan: wann aus dem Netz laden, wann die Batterie schonen, wann normal entladen.
+
+Gesteuert wird der Wechselrichter über einen einzigen Wert, den Backup-SOC (Modus «Backup/Reserve»):
+- laden:  Backup-SOC = Ladeziel  → der Wechselrichter lädt aus dem Netz bis dorthin
+- halten: Backup-SOC = aktueller Ladestand → die Batterie entlädt nicht, das Haus nimmt Netzstrom
+- normal: Backup-SOC = Reserve  → Eigenverbrauch wie gewohnt
+
+Die App schreibt den empfohlenen Wert als Sensor; eine Automation in Home Assistant übernimmt ihn.
+
+Rechnung (pro Viertelstunde, ab jetzt bis zum Ende der bekannten Preise):
+- Fehlbedarf = üblicher Verbrauch − PV-Prognose (P50); Überschuss lädt die Batterie (mit Wirkungsgrad).
+- Die Batterie wird den teuersten Viertelstunden mit Fehlbedarf zugeteilt, solange ihre Energie reicht.
+  Reicht sie nicht, wird in einer früheren, günstigeren Viertelstunde aus dem Netz nachgeladen – aber nur, wenn
+  Ladepreis ÷ Wirkungsgrad + Verschleiss unter dem Preis der Viertelstunde liegt, die damit gedeckt wird.
+- Viertelstunden mit Fehlbedarf, denen keine Batterieenergie zugeteilt ist, sind «halten»: dort ist Netzstrom
+  günstiger, als die Batterie später einzusetzen.
+"""
+from datetime import date, datetime, timedelta
+
+STANDARD = {"kapazitaet_kwh": 25.0, "reserve_prozent": 15, "max_netz_prozent": 100, "verschleiss_rp": 5.0,
+            "ladeleistung_kw": 5.0}
+EPS = 1e-6
+
+
+def regeln(cfg):
+    import core
+    r = {**STANDARD, **((cfg.get("batterie") or {}).get("steuerung_regeln") or {})}
+    r["wirkungsgrad"] = float(core.speicher_regeln(cfg).get("speicher_wirkungsgrad", 0.9))
+    return r
+
+
+def _simulieren(e0, r, netz, ueberschuss, bedient):
+    """Energie in der Batterie (kWh) nach jeder Viertelstunde; None, wenn die Reserve unterschritten würde."""
+    cap = r["kapazitaet_kwh"]
+    e_min = cap * r["reserve_prozent"] / 100
+    e_max_netz = cap * r["max_netz_prozent"] / 100
+    eta = r["wirkungsgrad"]
+    e, verlauf = e0, []
+    for t in range(len(netz)):
+        if netz[t] > EPS:
+            e = min(e + netz[t] * eta, max(e, e_max_netz))
+        e = min(e + ueberschuss[t] * eta, cap)
+        e -= bedient[t]
+        if e < e_min - EPS:
+            return None
+        verlauf.append(e)
+    return verlauf
+
+
+def planen(viertel, soc_prozent, r):
+    """viertel = [(zeit, preis_rp, fehlbedarf_kwh, ueberschuss_kwh)] ab jetzt.
+    Ergebnis: Liste von dict(zeit, preis, modus, netz_kwh, soc) – modus «laden», «halten», «entladen» oder «normal»."""
+    n = len(viertel)
+    if not n or soc_prozent is None:
+        return []
+    cap, eta, verschleiss = r["kapazitaet_kwh"], r["wirkungsgrad"], r["verschleiss_rp"]
+    max_netz = r["ladeleistung_kw"] / 4
+    preis = [v[1] for v in viertel]
+    bedarf = [max(v[2], 0.0) for v in viertel]
+    ueber = [max(v[3], 0.0) for v in viertel]
+    netz, bedient = [0.0] * n, [0.0] * n
+    e0 = cap * soc_prozent / 100
+    e_min = cap * r["reserve_prozent"] / 100
+    e_max_netz = cap * r["max_netz_prozent"] / 100
+    verlauf = _simulieren(e0, r, netz, ueber, bedient)
+    if verlauf is None:   # Ladestand schon unter der Reserve: nichts entladen, nur laden, wo es sich lohnt
+        e0 = max(e0, e_min)
+        verlauf = _simulieren(e0, r, netz, ueber, bedient) or [e0] * n
+    # Schwelle: unter «günstigster Ladepreis ÷ Wirkungsgrad + Verschleiss» lohnt sich Entladen nicht – Netzstrom ist dann
+    # günstiger, als die Batterie zu nutzen und später nachzuladen
+    schwelle = min(preis) / eta + verschleiss
+    for j in sorted((t for t in range(n) if bedarf[t] > EPS and preis[t] >= schwelle), key=lambda t: -preis[t]):
+        rest = bedarf[j]
+        # 1. in der günstigsten (bei gleichem Preis: der letzten) Viertelstunde davor aus dem Netz laden, wenn es sich lohnt –
+        #    so wird die Batterie jede Nacht neu gefüllt, statt Strom über einen Tag hinweg aufzusparen
+        for c in sorted((t for t in range(j) if preis[t] / eta + verschleiss < preis[j]), key=lambda t: (preis[t], -t)):
+            if rest <= 0.005:
+                break
+            vorher = verlauf[c - 1] if c else e0
+            platz = min(max_netz - netz[c], (e_max_netz - vorher) / eta, (min(cap - e for e in verlauf[c:j]) if j > c else cap) / eta)
+            x = min(platz, rest / eta)
+            for _ in range(6):   # selten nötig: Solarüberlauf durch die zusätzliche Ladung
+                if x <= 0.005:
+                    break
+                netz[c] += x
+                bedient[j] += x * eta
+                neu = _simulieren(e0, r, netz, ueber, bedient)
+                if neu is not None:
+                    verlauf, rest = neu, rest - x * eta
+                    break
+                netz[c] -= x
+                bedient[j] -= x * eta
+                x /= 2
+        # 2. Rest aus vorhandener Energie (Ladestand, Solarüberschuss): so viel, wie ab j über der Reserve liegt
+        if rest <= 0.005:
+            continue
+        menge = min(rest, min(verlauf[j:]) - e_min)
+        if menge > 0.005:
+            bedient[j] += menge
+            neu = _simulieren(e0, r, netz, ueber, bedient)
+            if neu is None:
+                bedient[j] -= menge
+            else:
+                verlauf, rest = neu, rest - menge
+    # Bestand zuerst: bleibt nach einer Netzladung Energie bis zum Schluss ungenutzt, war die Ladung zu gross –
+    # die teuersten Ladeviertelstunden zurücknehmen
+    for c in sorted((t for t in range(n) if netz[t] > EPS), key=lambda t: (-preis[t], -t)):
+        # nur bis zum nächsten Vollladen zählen: danach geht überschüssige Energie ohnehin verloren
+        voll = next((t for t in range(c, n) if verlauf[t] >= cap - 0.01 and ueber[t] > EPS), n)
+        frei = min(verlauf[c:voll] or verlauf[c:c + 1]) - e_min
+        if frei <= 0.005:
+            continue
+        x = min(netz[c], frei / eta)
+        netz[c] -= x
+        neu = _simulieren(e0, r, netz, ueber, bedient)
+        if neu is None:
+            netz[c] += x
+        else:
+            verlauf = neu
+    # Rest verwenden: was am Ende sonst übrig bliebe, doch noch einsetzen (teuerste zuerst)
+    for j in sorted((t for t in range(n) if bedarf[t] - bedient[t] > EPS), key=lambda t: -preis[t]):
+        menge = min(bedarf[j] - bedient[j], min(verlauf[j:]) - e_min)
+        if menge <= 0.005:
+            continue
+        bedient[j] += menge
+        neu = _simulieren(e0, r, netz, ueber, bedient)
+        if neu is None:
+            bedient[j] -= menge
+        else:
+            verlauf = neu
+    verlauf = _simulieren(e0, r, netz, ueber, bedient) or verlauf
+    out = []
+    for t, (zeit, p, _, _) in enumerate(viertel):
+        if netz[t] > 0.01:
+            modus = "laden"
+        elif bedarf[t] > EPS and bedient[t] < bedarf[t] - 0.01:
+            modus = "halten" if bedient[t] < 0.01 else "entladen"
+        elif bedient[t] > 0.01:
+            modus = "entladen"
+        else:
+            modus = "normal"
+        out.append(dict(zeit=zeit, preis=p, modus=modus, netz_kwh=netz[t], soc=verlauf[t] / cap * 100))
+    return out
+
+
+def backup_soc(plan, soc_prozent, r):
+    """Empfohlener Backup-SOC für die aktuelle Viertelstunde und der Grund."""
+    reserve = int(r["reserve_prozent"])
+    if not plan or soc_prozent is None:
+        return reserve, "normal", "kein Plan (Preise, Prognose oder Ladestand fehlen)"
+    jetzt = plan[0]
+    if jetzt["modus"] == "laden":
+        block = []
+        for p in plan:
+            if p["modus"] != "laden":
+                break
+            block.append(p)
+        ziel = min(int(r["max_netz_prozent"]), int(-(-max(p["soc"] for p in block) // 1)))
+        return max(ziel, reserve), "laden", f"günstig laden bis {block[-1]['zeit'] + timedelta(minutes=15):%H:%M}"
+    if jetzt["modus"] == "halten" and soc_prozent > reserve + 1:
+        return max(reserve, int(soc_prozent) - 1), "halten", f"Netzstrom jetzt günstiger ({jetzt['preis']:.1f} Rp.) – Batterie für teurere Zeiten aufsparen"
+    return reserve, "normal", "Eigenverbrauch"
+
+
+def viertelstunden(db, cfg, jetzt=None):
+    """Viertelstunden ab jetzt bis zum Ende der bekannten Preise (heute und, sobald publiziert, morgen)."""
+    import prognose as pg
+    jetzt = jetzt or datetime.now()
+    heute = jetzt.date()
+    verbrauch = dict(pg.ueblicher_verbrauch(db, cfg, heute))
+    if not verbrauch:
+        return []
+    start = jetzt.replace(minute=jetzt.minute // 15 * 15, second=0, microsecond=0)
+    out = []
+    for tag in (heute, heute + timedelta(days=1)):
+        preise = pg.preise_tag(db, cfg, tag)
+        if not preise:
+            break
+        pvq = {}
+        for t, mi, k50, _, _ in pg.tag(db, tag):
+            m = t.hour * 60 + t.minute
+            for q in range(m, m + int(mi), 15):
+                pvq[q] = k50
+        for m, p in preise:
+            zeit = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=m)
+            if zeit < start:
+                continue
+            netto = (verbrauch.get(m, 0.0) - pvq.get(m, 0.0)) / 4   # kW → kWh pro Viertelstunde
+            out.append((zeit, p, max(netto, 0.0), max(-netto, 0.0)))
+    return out
+
+
+def aktueller_soc(db, cfg):
+    e = ((cfg.get("homeassistant") or {}).get("solis") or {}).get("batterie_soc")
+    if not e:
+        return None
+    with db() as c:
+        row = c.execute("SELECT wert, ts FROM messwerte WHERE entity=? ORDER BY ts DESC LIMIT 1", (e,)).fetchone()
+    if not row:
+        return None
+    try:
+        if datetime.now() - datetime.fromisoformat(str(row[1])[:19].replace(" ", "T")) > timedelta(hours=1):
+            return None   # zu alt: lieber keine Empfehlung als eine falsche
+        return float(row[0])
+    except (TypeError, ValueError):
+        return None
+
+
+def berechnen(db, cfg, jetzt=None):
+    """Plan und Empfehlung: dict(plan, soc, backup_soc, modus, grund, regeln)."""
+    r = regeln(cfg)
+    soc = aktueller_soc(db, cfg)
+    plan = planen(viertelstunden(db, cfg, jetzt), soc, r) if soc is not None else []
+    wert, modus, grund = backup_soc(plan, soc, r)
+    return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r)
+
+
+def abschnitte(plan):
+    """Plan zu zusammenhängenden Abschnitten gleichen Modus: [dict(von, bis, modus, preis_min, preis_max, netz_kwh, soc_bis)]."""
+    out = []
+    for p in plan:
+        if out and out[-1]["modus"] == p["modus"] and out[-1]["bis"] == p["zeit"]:
+            a = out[-1]
+            a.update(bis=p["zeit"] + timedelta(minutes=15), preis_min=min(a["preis_min"], p["preis"]),
+                     preis_max=max(a["preis_max"], p["preis"]), netz_kwh=a["netz_kwh"] + p["netz_kwh"], soc_bis=p["soc"])
+        else:
+            out.append(dict(von=p["zeit"], bis=p["zeit"] + timedelta(minutes=15), modus=p["modus"], preis_min=p["preis"],
+                            preis_max=p["preis"], netz_kwh=p["netz_kwh"], soc_bis=p["soc"]))
+    return out
