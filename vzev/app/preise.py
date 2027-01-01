@@ -4,8 +4,12 @@ Schnittstelle laut Merkblatt Primeo NetzDynamisch:
     GET {api_url}?start_timestamp=…&end_timestamp=…&tariff_type=…&tariff_name=…
     Zeitstempel ISO 8601 mit Zeitzone (z. B. 2027-01-01T00:00:00+01:00), Preise pro Viertelstunde in CHF/kWh,
     veröffentlicht täglich bis 18 Uhr für den nächsten Tag.
-    Antwort: {"publication_timestamp": …, "tariff_name": …, "prices": [{"start_timestamp": …, "end_timestamp": …,
+    Antwort bis 2026: {"publication_timestamp": …, "prices": [{"start_timestamp": …, "end_timestamp": …,
               "<typ>": [{"unit": "CHF_kWh", "value": 0.0503}], …}, …]}
+    Antwort ab 2027 (Merkblatt Primeo Dynamisch, api/v2): "<typ>": {"tariff_name": …, "standard_basegroup": …,
+              "base": {"unit": "CHF/m", "value": …}, "energy": {"unit": "CHF/kWh", "value": …}}
+    Typen ab 2027: grid_usage, grid, dso (grid + Messung, Netzzuschlag, Stromreserve, Solidarisierte Kosten),
+    electricity, integrated (dso + electricity).
 Nicht enthalten: kantonale/kommunale Abgaben und MWST; die rechnet die Abrechnung dazu.
 
 Adresse, Tarifname und Tariftyp stehen in vzev.yaml (Abschnitt «dynamisch») und lassen sich auf der Seite
@@ -85,10 +89,17 @@ def zerlegen(daten):
         if not s:
             continue
         for typ, werte in p.items():
-            if typ in ("start_timestamp", "end_timestamp") or not isinstance(werte, list):
+            if typ in ("start_timestamp", "end_timestamp"):
+                continue
+            if isinstance(werte, dict):
+                # Format ab 2027: {"tariff_name": …, "standard_basegroup": …, "base": {CHF/m}, "energy": {CHF/kWh}} –
+                # pro kWh zählt «energy»; «base» ist der Grundpreis pro Monat
+                werte = [werte["energy"]] if isinstance(werte.get("energy"), dict) else []
+            if not isinstance(werte, list):
                 continue
             for w in werte:
-                if isinstance(w, dict) and w.get("value") is not None and str(w.get("unit", "CHF_kWh")).upper().startswith("CHF"):
+                einheit = str(w.get("unit", "CHF_kWh")).upper().replace("/", "_") if isinstance(w, dict) else ""
+                if isinstance(w, dict) and w.get("value") is not None and einheit.startswith("CHF") and not einheit.endswith("_M"):
                     wert = float(w["value"])
                     if "RP" in str(w.get("unit", "")).upper():
                         wert /= 100

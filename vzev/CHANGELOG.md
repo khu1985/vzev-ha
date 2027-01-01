@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.2
+
+- Dynamische Strompreise: neues Antwortformat der Primeo-Schnittstelle ab 2027 (Merkblatt «Primeo Dynamisch», api/v2). Pro Tariftyp kommt jetzt ein Objekt mit Grundpreis («base», CHF/Monat) und Preis pro kWh («energy») statt einer Liste – die App las dadurch ab dem 2. Januar 0 Viertelstunden. Das alte Format wird weiterhin gelesen.
+
 ## 0.23.1
 
 - Verbrauchsmodell: «Noch nicht aktiv» nennt jetzt immer den Grund (Entität fehlt, Statistik nicht abrufbar, zu wenig Tage, Tagesprofil fehlt, keine Temperatur für heute) und meldet, wenn die Wetterprognose nicht abrufbar ist oder keine Wetter-Entität (weather.…) eingetragen ist.

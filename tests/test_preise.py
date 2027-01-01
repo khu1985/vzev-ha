@@ -114,3 +114,24 @@ def test_alte_einstellung_von_der_batterie_seite():
     assert e["api_url"] == "https://example.test/api"
     e = preise.einstellungen({"batterie": {"preis_api": "https://alt"}, "dynamisch": {"api_url": "https://neu"}})
     assert e["api_url"] == "https://neu"
+
+
+def test_format_bis_2026():
+    daten = {"publication_timestamp": "2026-12-31T17:00:00+01:00", "prices": [
+        {"start_timestamp": "2027-01-01T00:00:00+01:00", "end_timestamp": "2027-01-01T00:15:00+01:00",
+         "integrated": [{"unit": "CHF_kWh", "value": 0.2}], "grid_usage": [{"unit": "CHF_kWh", "value": 0.05}]}]}
+    z = preise.zerlegen(daten)
+    assert sorted((r[1], r[4]) for r in z) == [("grid_usage", 0.05), ("integrated", 0.2)]
+
+
+def test_format_ab_2027():
+    """Tarif-Objekt mit base (CHF/m, Grundpreis) und energy (CHF/kWh): nur energy zählt."""
+    daten = {"publication_timestamp": "2027-01-01T17:55:00+01:00", "prices": [
+        {"start_timestamp": "2027-01-02T00:00:00+01:00", "end_timestamp": "2027-01-02T00:15:00+01:00",
+         "integrated": {"tariff_name": "NetzDynamisch", "standard_basegroup": "Basis",
+                        "base": {"unit": "CHF/m", "value": 6.0}, "energy": {"unit": "CHF/kWh", "value": 0.1312}},
+         "grid_usage": {"tariff_name": "NetzDynamisch", "standard_basegroup": "Basis",
+                        "base": {"unit": "CHF/m", "value": 6.0}, "energy": {"unit": "CHF/kWh", "value": 0.031}}}]}
+    z = preise.zerlegen(daten)
+    assert sorted((r[1], r[2], r[4]) for r in z) == [("grid_usage", "2027-01-02T00:00", 0.031), ("integrated", "2027-01-02T00:00", 0.1312)]
+    assert z[0][0] == "2027-01-01T23:00"   # UTC
