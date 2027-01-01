@@ -69,11 +69,19 @@ def planen(viertel, soc_prozent, r):
     # Schwelle: unter «günstigster Ladepreis ÷ Wirkungsgrad + Verschleiss» lohnt sich Entladen nicht – Netzstrom ist dann
     # günstiger, als die Batterie zu nutzen und später nachzuladen
     schwelle = min(preis) / eta + verschleiss
+    # Beginn der Phase gleichen Preises (auf 0.1 Rp.), zu der jede Viertelstunde gehört
+    phase = [0] * n
+    for t in range(1, n):
+        phase[t] = phase[t - 1] if round(preis[t], 1) == round(preis[t - 1], 1) else t
     for j in sorted((t for t in range(n) if bedarf[t] > EPS and preis[t] >= schwelle), key=lambda t: -preis[t]):
         rest = bedarf[j]
-        # 1. in der günstigsten (bei gleichem Preis: der letzten) Viertelstunde davor aus dem Netz laden, wenn es sich lohnt –
-        #    so wird die Batterie jede Nacht neu gefüllt, statt Strom über einen Tag hinweg aufzusparen
-        for c in sorted((t for t in range(j) if preis[t] / eta + verschleiss < preis[j]), key=lambda t: (preis[t], -t)):
+        # 1. in der günstigsten Viertelstunde davor aus dem Netz laden, wenn es sich lohnt. Bei gleichem Preis (auf 0.1 Rp.)
+        #    die erste: bleibt dort etwas liegen (Ablesung verspätet, Wechselrichter lädt langsamer), folgen noch günstige
+        #    Viertelstunden, in denen die App nachladen kann
+        #    Bei mehreren gleich günstigen Phasen die letzte vor j (die Batterie wird jede Nacht neu gefüllt, statt Strom
+        #    über einen Tag aufzusparen), darin die erste Viertelstunde.
+        for c in sorted((t for t in range(j) if preis[t] / eta + verschleiss < preis[j]),
+                        key=lambda t: (round(preis[t], 1), -phase[t], t)):
             if rest <= 0.005:
                 break
             vorher = verlauf[c - 1] if c else e0

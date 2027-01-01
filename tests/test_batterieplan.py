@@ -37,7 +37,7 @@ def test_sonnig_nur_nachladen_was_fehlt_und_nachts_halten():
     assert 0 < geladen < 15 and geladen < bewoelkt / 3
     assert sum(p["netz_kwh"] for p in plan if p["zeit"].day == 3) < 3   # Sonntag: Solarstrom vom Samstag reicht fast
     nacht2 = [p for p in plan if p["zeit"].day == 3 and p["zeit"].hour < 4]
-    assert all(p["modus"] == "halten" for p in nacht2)   # Solarstrom nicht für 15 Rp. verbrauchen
+    assert all(p["modus"] in ("halten", "laden") for p in nacht2)   # Solarstrom nicht für 15 Rp. verbrauchen
 
 
 def test_laden_lohnt_nur_mit_abstand():
@@ -90,3 +90,19 @@ def test_ladefenster_aus_plan_schmal():
     dauer = sum(x["bis_m"] - x["von_m"] for x in f)
     assert f and dauer <= 120 and all(x["preis"] < 16 for x in f)
     assert abs(sum(x["fehlt"] for x in f) - sum(p["netz_kwh"] for p in plan)) < 0.01
+
+
+def test_bei_gleichem_preis_frueh_laden():
+    """Gleich tiefer Preis 04:00–07:00: zuerst laden, damit danach noch günstige Viertelstunden als Puffer bleiben."""
+    r = dict(R, ladeleistung_kw=13.5)
+    preis = lambda h: 15 if h < 4 else 9.6 if h < 7 else 35
+    plan = B.planen(tag(preis, tage=1), 20, r)
+    f = B.ladefenster(plan)
+    assert f[0]["von"] == "04:00"
+
+
+def test_sensoren_zur_viertelstunde():
+    from datetime import datetime
+    import sensoren
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 5, 52, 0)) == 8 * 60 + 40
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 0, 30)) == 14 * 60 + 30 + 40

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.4
+
+- Batteriesteuerung lädt am Anfang der günstigen Phase statt an ihrem Ende: Bei gleichem Preis die erste Viertelstunde der letzten günstigen Phase vor dem Bedarf. Bleibt etwas liegen (Ablesung verspätet, Wechselrichter lädt langsamer), folgen noch günstige Viertelstunden zum Nachladen.
+- Die Sensoren (Backup-SOC, Ladefenster) werden kurz nach jeder Viertelstunde geschrieben, nicht mehr im 15-Minuten-Takt ab dem Start der App – der Ladebefehl kam bisher bis zu 15 Minuten zu spät.
+
 ## 0.23.3
 
 - Batteriesteuerung: Bilanz bis zum Ende des Plans – Fehlbedarf (Verbrauch, den die Sonne nicht deckt), davon über der Lohn-Schwelle, Solarüberschuss, Energie in der Batterie, geplante Netzladung, Preisspanne. So ist nachvollziehbar, warum die App wie viel lädt.

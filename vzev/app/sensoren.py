@@ -280,6 +280,13 @@ def aktualisieren():
     _ausloeser.set()
 
 
+def bis_zur_naechsten_viertelstunde(jetzt=None, nach_s=40):
+    """Sekunden bis kurz nach der nächsten Viertelstunde (nach der Ablesung des Datensammlers um :00:05)."""
+    jetzt = jetzt or datetime.now()
+    naechste = jetzt.replace(second=0, microsecond=0) + timedelta(minutes=15 - jetzt.minute % 15)
+    return max(5.0, (naechste - jetzt).total_seconds() + nach_s)
+
+
 def hintergrund(intervall=900):
     def schleife():
         time.sleep(20)
@@ -288,7 +295,8 @@ def hintergrund(intervall=900):
                 schreiben()
             except Exception as e:
                 log.warning("Sensoren: %s", e)
-            _ausloeser.wait(intervall)
+            # zur Viertelstunde schreiben: Ladefenster und Backup-SOC der Batteriesteuerung gelten pro Viertelstunde
+            _ausloeser.wait(min(intervall, bis_zur_naechsten_viertelstunde()))
             _ausloeser.clear()
             time.sleep(2)
 
