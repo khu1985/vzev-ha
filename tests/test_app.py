@@ -955,3 +955,17 @@ def test_preise_als_endpreis(app):
     assert abs(prognose.preise_tag(server.collector._db, server.config(), date.today())[0][1] - erwartet) < 0.01
     h = c.get("/tarife").get_data(as_text=True)
     assert "Endpreis pro kWh" in h and f"{erwartet:.1f}" in h
+
+
+def test_verbrauchsmodell_einstellungen(app):
+    server, c, d, quelle = app
+    warten(server)
+    h = c.get("/prognose").get_data(as_text=True)
+    assert "Verbrauchsmodell" in h and "Erwarteter Verbrauch" in h
+    r = c.post("/prognose?teil=modell", data={"aussentemperatur": "sensor.test_aussentemperatur", "wetterprognose": "weather.test"})
+    assert "Gespeichert" in r.headers["Location"]
+    ha = server.config()["homeassistant"]
+    assert ha["aussentemperatur"] == "sensor.test_aussentemperatur" and ha["wetterprognose"] == "weather.test"
+    assert "sensor.test_aussentemperatur" in server.collector.entities()
+    assert "c=warn" in c.post("/prognose?teil=modell", data={"aussentemperatur": "aussen"}).headers["Location"]
+    c.post("/prognose?teil=modell", data={"aussentemperatur": "", "wetterprognose": ""})

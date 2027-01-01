@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+- Verbrauchsprognose mit Aussentemperatur: Statt des Durchschnitts der letzten 4 Wochen rechnet die App den Haushalt nach Tagesprofil (Werktag/Wochenende) und jede Wärmepumpe nach Heizgradtagen – gelernt aus der Langzeit-Statistik von Home Assistant, mit der Temperaturprognose für heute und morgen. Kalte Tage bekommen mehr Verbrauch, die Batteriesteuerung plant dann mehr Netzladung.
+- Seite «Prognose», neuer Abschnitt «Verbrauchsmodell»: Entitäten für Aussentemperatur und Wetterprognose, gelerntes Modell je Wärmepumpe (z. B. «3.0 kWh/Tag + 1.8 kWh pro Grad unter 15 °C») mit Güte, erwartete Temperatur und Mengen für heute und morgen.
+- Der Datensammler speichert die Aussentemperatur alle 15 Minuten mit.
+
 ## 0.22.3
 
 - Ladefenster aus der Batteriesteuerung: Die Prognose (grüne Fläche und Karte «Günstig aus dem Netz laden») und die Sensoren `guenstig_laden` und `naechstes_ladefenster` zeigen nur noch die geplante Netzladung – so lange, wie die Batterie bei der eingestellten Ladeleistung braucht, in den günstigsten Viertelstunden, mit der Menge aus dem Netz. Bisher zählte jede Viertelstunde im untersten Viertel der Tagesspanne, was oft die halbe Nacht ergab. Ohne Ladestand der Batterie gilt weiterhin die grobe Regel.

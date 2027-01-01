@@ -167,15 +167,15 @@ def viertelstunden(db, cfg, jetzt=None):
     import prognose as pg
     jetzt = jetzt or datetime.now()
     heute = jetzt.date()
-    verbrauch = dict(pg.ueblicher_verbrauch(db, cfg, heute))
-    if not verbrauch:
-        return []
     start = jetzt.replace(minute=jetzt.minute // 15 * 15, second=0, microsecond=0)
     out = []
     for tag in (heute, heute + timedelta(days=1)):
         preise = pg.preise_tag(db, cfg, tag)
         if not preise:
             break
+        verbrauch = dict(pg.verbrauch(db, cfg, tag, heute))   # pro Tag: kalte Tage brauchen mehr (Wärmepumpen)
+        if not verbrauch:
+            return []
         pvq = {}
         for t, mi, k50, _, _ in pg.tag(db, tag):
             m = t.hour * 60 + t.minute

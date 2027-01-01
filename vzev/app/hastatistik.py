@@ -105,6 +105,19 @@ def ws_url(api_base):
 
 def statistik(api_base, token, entitaeten, von, bis, timeout=60):
     """Stündliche Statistik {entity: [(ende_utc, state, sum)]} für total_increasing-Sensoren."""
+    roh = _abfragen(api_base, token, entitaeten, von, bis, "hour", ["state", "sum"], timeout)
+    return {e: [(_zeit(z.get("end")) or _zeit(z.get("start")) + timedelta(hours=1), z.get("state"), z.get("sum")) for z in zeilen]
+            for e, zeilen in roh.items()}
+
+
+def tageswerte(api_base, token, entitaeten, von, bis, timeout=60):
+    """Tagesstatistik {entity: [(tag_lokal, mean, sum)]}: Mittelwert für Messgrössen (Temperatur), Summe für Zähler."""
+    roh = _abfragen(api_base, token, entitaeten, von, bis, "day", ["mean", "sum"], timeout)
+    return {e: [(lokal(_zeit(z.get("start"))).date(), z.get("mean"), z.get("sum")) for z in zeilen if _zeit(z.get("start"))]
+            for e, zeilen in roh.items()}
+
+
+def _abfragen(api_base, token, entitaeten, von, bis, periode, typen, timeout):
     ws = WebSocket(ws_url(api_base), timeout=timeout)
     try:
         m = ws.empfangen()
@@ -114,17 +127,14 @@ def statistik(api_base, token, entitaeten, von, bis, timeout=60):
         if m.get("type") != "auth_ok":
             raise PermissionError("Home Assistant: Anmeldung abgelehnt")
         ws.senden({"id": 1, "type": "recorder/statistics_during_period", "start_time": von.isoformat(), "end_time": bis.isoformat(),
-                   "statistic_ids": list(entitaeten), "period": "hour", "types": ["state", "sum"]})
+                   "statistic_ids": list(entitaeten), "period": periode, "types": list(typen)})
         while True:
             m = ws.empfangen()
             if m.get("id") == 1 and m.get("type") == "result":
                 break
         if not m.get("success"):
             raise RuntimeError(f"Statistik: {(m.get('error') or {}).get('message', 'Fehler')}")
-        out = {}
-        for e, zeilen in (m.get("result") or {}).items():
-            out[e] = [(_zeit(z.get("end")) or _zeit(z.get("start")) + timedelta(hours=1), z.get("state"), z.get("sum")) for z in zeilen]
-        return out
+        return m.get("result") or {}
     finally:
         ws.schliessen()
 

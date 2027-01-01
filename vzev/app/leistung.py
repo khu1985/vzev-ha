@@ -35,6 +35,7 @@ FUNKTIONEN = [
     ("zahlungen", "nachtragen"), ("zahlungen", "uebersicht"),
     ("vorschau", "berechnen"), ("vorschau", "unterzaehler"), ("vorschau", "waermepumpen"), ("vorschau", "jaz"),
     ("prognose", "treffer"), ("prognose", "ueblicher_verbrauch"), ("preise", "serie"),
+    ("verbrauchsmodell", "modell"), ("verbrauchsmodell", "verbrauch_tag"), ("batterieplan", "berechnen"),
     ("hastatistik", "fuellen"), ("sensoren", "berechnen"), ("sensoren", "schreiben"), ("vorschlaege", "sammeln"),
     ("nebenkosten", "abrechnen"),
 ]

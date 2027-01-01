@@ -308,7 +308,7 @@ den passenden **Backup-SOC** als `sensor.vzev_batterie_backup_soc` nach Home Ass
 | halten | aktueller Ladestand − 1 % | Batterie entlädt nicht, das Haus nimmt Netzstrom |
 | normal | Reserve | Eigenverbrauch |
 
-Rechnung: Fehlbedarf = üblicher Verbrauch − PV-Prognose (P50). Die Batterie deckt zuerst die teuersten Viertelstunden.
+Rechnung: Fehlbedarf = erwarteter Verbrauch − PV-Prognose (P50). Die Batterie deckt zuerst die teuersten Viertelstunden.
 Aus dem Netz geladen wird in der günstigsten Viertelstunde davor, aber nur, wenn *Ladepreis ÷ Wirkungsgrad +
 Verschleiss* unter dem Preis liegt, den die Ladung später ersetzt. Entladen wird nur über *günstigster Ladepreis ÷
 Wirkungsgrad + Verschleiss*; darunter ist Netzstrom günstiger («halten»). Energie, die ohnehin in der Batterie
@@ -341,4 +341,25 @@ mode: restart
 
 Abrechnung: Netzstrom, der über die Batterie im Haus verbraucht wird, steht auf der Rechnung als «Speicher» zum
 vZEV-Preis (zuerst geladen, zuerst verbraucht); das Laden aus dem Netz bezahlt der Betreiber.
+
+## Verbrauchsprognose mit Aussentemperatur
+
+Wärmepumpen brauchen an kalten Tagen ein Vielfaches – ein Durchschnitt der letzten Wochen reagiert zu langsam. Der
+erwartete Verbrauch (Prognose, Batteriesteuerung, Ladefenster) besteht darum aus zwei Teilen:
+
+- **Haushalt** (1. OG, 2. OG, Allgemein ohne Ladestation und ohne Wärmepumpen): Tagesprofil der letzten 4 Wochen,
+  Werktag und Wochenende getrennt.
+- **Jede Wärmepumpe** (Zähler unter Einstellungen → Zähler → Wärmepumpen, z. B. Heizung und Warmwasser-Boiler):
+  *kWh pro Tag = Grundwert + Anteil × (Heizgrenze − Tagesmittel aussen)*, darüber nur der Grundwert. Grundwert, Anteil
+  und Heizgrenze (10–20 °C) lernt die App einmal am Tag aus der Langzeit-Statistik von Home Assistant (bis ein Jahr
+  zurück: Tagesmittel der Aussentemperatur, Tagesverbrauch des Zählers). Verteilt über den Tag nach dem Profil der
+  Wärmepumpe der letzten 2 Wochen.
+- **Tagesmittel aussen** für heute und morgen: gemessene Werte des Tages plus stündliche Vorhersage der Wetter-Entität
+  (Dienst `weather.get_forecasts`; bei einer Tagesprognose das Mittel aus Höchst- und Tiefstwert).
+
+Einstellungen und Ergebnis auf der Seite «Prognose», Abschnitt «Verbrauchsmodell»: Entität der Aussentemperatur und
+der Wetterprognose, das gelernte Modell je Wärmepumpe mit Güte (R²) und die erwarteten Mengen für heute und morgen.
+Fehlt etwas (Entitäten, Statistik, mindestens 14 Tage), gilt weiterhin der Durchschnitt der letzten 4 Wochen.
+Voraussetzung in Home Assistant: Die Aussentemperatur hat eine Langzeit-Statistik (state_class «measurement»), die
+Zähler der Wärmepumpen sind Energiezähler (state_class «total_increasing»).
 

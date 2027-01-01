@@ -139,7 +139,7 @@ SEITE = """
 </div>
 <div class="card"><h2>{{ titel }}</h2>{{ chart|safe }}
 <p class="muted">Prognose von Solcast in Halbstunden, gestrichelt mit Bandbreite (10 % / 90 %). Gemessen: PV-Ertrag des Wechselrichters.
-Üblicher Verbrauch: Mittel der letzten 4 Wochen zur gleichen Uhrzeit (1. OG, 2. OG, Allgemein ohne Ladestation).</p></div>
+Erwarteter Verbrauch (1. OG, 2. OG, Allgemein ohne Ladestation): {{ 'Haushalt nach Tagesprofil plus Wärmepumpen nach Aussentemperatur – siehe «Verbrauchsmodell»' if vm.aktiv else 'Mittel der letzten 4 Wochen zur gleichen Uhrzeit' }}.</p></div>
 {% if preis_info %}<div class="card"><h2>Günstig aus dem Netz laden</h2>
 {% if fenster %}<table><tr><th class="l">Zeitfenster</th><th>Ø Preis Rp./kWh</th><th>{{ 'aus dem Netz kWh' if aus_plan else 'Fehlt aus PV kWh' }}</th></tr>
 {% for f in fenster %}<tr><td class="l">{{ f.von }}–{{ f.bis }}</td><td>{{ '%.1f'|format(f.preis) }}</td><td>{{ '%.1f'|format(f.fehlt) }}</td></tr>{% endfor %}</table>
@@ -148,6 +148,22 @@ Ladeleistung braucht, in den günstigsten Viertelstunden, und nur, wenn der Prei
 Die App rechnet nach jeder Ablesung neu.</p>
 {% else %}<p class="muted">Viertelstunden, deren Preis im untersten Viertel zwischen Tiefst- und Höchstpreis liegt und in denen die Solarprognose den üblichen Verbrauch nicht deckt (ohne Ladestand der Batterie keine genauere Planung).</p>{% endif %}
 {% else %}<p>{{ preis_info }}</p>{% endif %}</div>{% endif %}
+<div class="card klapp" id="verbrauchsmodell"><h2>Verbrauchsmodell</h2>
+{% if vm.aktiv %}<div class="scroll"><table><tr><th class="l">Tag</th><th>Aussen Ø °C</th><th>Haushalt kWh</th>{% for w in vm.modell.wps %}<th>{{ w.name }} kWh</th>{% endfor %}</tr>
+{% for t in vm.tage %}<tr><td class="l">{{ t.tag.strftime('%d.%m.') }}</td><td>{{ '%.1f'|format(t.temp) if t.temp is not none else '–' }}<div class="muted" style="font-size:11px">{{ t.quelle or '' }}</div></td>
+<td>{{ '%.1f'|format(t.haushalt) if t.haushalt is not none else '–' }}</td>{% for w in t.wp %}<td>{{ '%.1f'|format(w.kwh) if w.kwh is not none else '–' }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+<table style="margin-top:12px"><tr><th class="l">Wärmepumpe</th><th class="l">gelernt</th><th>Tage</th><th>Güte R²</th></tr>
+{% for w in vm.modell.wps %}<tr><td class="l">{{ w.name }}</td><td class="l">{% if w.modell %}{{ '%.1f'|format(w.modell.grund) }} kWh/Tag + {{ '%.2f'|format(w.modell.anteil) }} kWh pro Grad unter {{ w.modell.grenze }} °C{% else %}zu wenig Daten{% endif %}</td>
+<td>{{ w.modell.n if w.modell else '–' }}</td><td>{{ '%.2f'|format(w.modell.r2) if w.modell else '–' }}</td></tr>{% endfor %}</table>
+<p class="muted">Gelernt aus der Langzeit-Statistik von Home Assistant (bis ein Jahr, Tagesmittel aussen und Tagesverbrauch jedes Zählers), einmal am Tag.
+Verteilt über den Tag nach dem Profil der letzten 2 Wochen. Haushalt: Tagesprofil der letzten 4 Wochen ohne Ladestation und Wärmepumpen, Werktag und Wochenende getrennt.
+R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
+{% else %}<p class="muted">Noch nicht aktiv{% if vm.modell.fehler %}: {{ vm.modell.fehler }}{% endif %}. Bis dahin gilt der Durchschnitt der letzten 4 Wochen.</p>{% endif %}
+<form method="post" action="prognose?teil=modell"><table class="form">
+<tr><td class="l">Aussentemperatur</td><td class="l"><input aria-label="Aussentemperatur" name="aussentemperatur" value="{{ vm.e.aussen or '' }}" placeholder="sensor.…_aussentemperatur" style="width:320px"></td></tr>
+<tr><td class="l">Wetterprognose</td><td class="l"><input aria-label="Wetterprognose" name="wetterprognose" value="{{ vm.e.wetter or '' }}" placeholder="weather.…" style="width:320px"></td></tr>
+<tr><td class="l">Wärmepumpen</td><td class="l">{{ vm.e.wps|map(attribute='name')|join(', ') or 'keine' }} <span class="muted">– unter Einstellungen → Zähler</span></td></tr>
+</table><p><button class="primary">Speichern</button></p></form></div>
 <div class="card"><h2>Trefferquote (Prognose vom Vortag)</h2>
 {% if treffer %}<div class="grid" style="margin-bottom:12px">
 <div class="kpi"><div class="t">Abweichung Ø</div><div class="v">{{ '%+.0f'|format(tq.mittel) }} <small>%</small></div><div class="s">{{ 'Solcast schätzt eher zu hoch' if tq.mittel > 5 else 'Solcast schätzt eher zu tief' if tq.mittel < -5 else 'ohne deutliche Tendenz' }}</div></div>
@@ -181,6 +197,19 @@ def _messreihe(db, entity, von, bis, taeglich):
     s = pd.Series([w for _, w in roh], index=core.zeiten([t for t, _ in roh]))
     s = s[s.index.notna()]
     return vorschau._deltas(s[~s.index.duplicated(keep="last")], taeglich)
+
+
+def verbrauch(db, cfg, tag, heute=None):
+    """Erwarteter Hausverbrauch ohne Ladestation [(minute, kW)] für einen Tag: mit Aussentemperatur (Wärmepumpen),
+    sonst Durchschnitt der letzten 4 Wochen."""
+    import verbrauchsmodell
+    heute = heute or date.today()
+    try:
+        v = verbrauchsmodell.verbrauch_tag(db, cfg, tag, heute)
+    except Exception as e:  # noqa: BLE001 – die Prognose darf am Modell nicht scheitern
+        S.log.debug("Verbrauchsmodell: %s", e)
+        v = None
+    return v if v else ueblicher_verbrauch(db, cfg, heute)
 
 
 def ueblicher_verbrauch(db, cfg, heute):
@@ -272,7 +301,19 @@ def treffer(db, cfg, heute, tage=30):
 
 
 def seite():
-    from flask import render_template_string, request
+    from flask import redirect, render_template_string, request
+    if request.method == "POST" and request.args.get("teil") == "modell":
+        import seiten
+        cfg = S.config()
+        ha = dict(cfg.get("homeassistant") or {})
+        for k in ("aussentemperatur", "wetterprognose"):
+            v = (request.form.get(k) or "").strip()
+            if v and "." not in v:
+                return redirect("prognose?c=warn&msg=Entität als domain.name angeben, z. B. sensor.… oder weather.…#verbrauchsmodell")
+            ha[k] = v or None
+        seiten.abschnitt_speichern("homeassistant", ha)
+        S.log.info("Verbrauchsmodell: Entitäten geändert")
+        return redirect("prognose?msg=Gespeichert#verbrauchsmodell")
     import diagramme
     cfg = S.config()
     db = S.collector._db
@@ -287,7 +328,7 @@ def seite():
     gem = _messreihe(db, sol, datetime.combine(d, datetime.min.time()), datetime.combine(d + timedelta(days=1), datetime.min.time()), True)
     gem = gem[gem.index.date == d] if len(gem) else gem
     gemessen = [(t.hour * 60 + t.minute, float(v) * 4) for t, v in gem.items()]
-    verbrauch = ueblicher_verbrauch(db, cfg, heute)
+    verbrauch = globals()["verbrauch"](db, cfg, d, heute)
     preis = preise_tag(db, cfg, d)
     # Ladefenster aus dem Batterieplan (nur so lange, wie die Batterie wirklich aus dem Netz lädt); ohne Plan die grobe Regel
     import batterieplan
@@ -314,13 +355,19 @@ def seite():
     else:
         preis_info = ("An diesem Tag ist kein Laden aus dem Netz geplant: Sonne und Ladestand reichen, oder der Preisunterschied deckt Wirkungsgrad und Verschleiss nicht."
                       if not fenster else "ok")
+    import verbrauchsmodell
+    try:
+        vm = verbrauchsmodell.uebersicht(db, cfg, heute)
+    except Exception as e:  # noqa: BLE001
+        S.log.debug("Verbrauchsmodell: %s", e)
+        vm = dict(aktiv=False, modell=dict(wps=[], fehler=str(e)), tage=[], e=verbrauchsmodell.einstellungen(cfg))
     tr = treffer(db, cfg, heute)
     gueltig = [r["abw"] for r in tr if r["abw"] is not None]
     tq = dict(mittel=sum(gueltig) / len(gueltig) if gueltig else 0, im_band=sum(r["im_band"] for r in tr), n=len(tr))
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 
@@ -344,5 +391,5 @@ def kurz(db):
 def register(app, server):
     global S
     S = server
-    app.add_url_rule("/prognose", "prognose", seite)
+    app.add_url_rule("/prognose", "prognose", seite, methods=["GET", "POST"])
     app.add_url_rule("/prognose_abrufen", "prognose_abrufen", abrufen_seite, methods=["POST"])
