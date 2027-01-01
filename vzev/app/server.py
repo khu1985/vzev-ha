@@ -545,7 +545,9 @@ ziel();window.addEventListener('hashchange',ziel);})();</script><script>
   if(!h||h.charAt(0)==='#'||a.hasAttribute('download')||a.getAttribute('target')||/[.]pdf|^https?:|^mailto:|datei|herunterladen/i.test(h))return;laden()});
  window.addEventListener('pageshow',function(){document.body.classList.remove('laedt')});
 })();
-</script><script>if(innerWidth<760)document.querySelectorAll('.scroll').forEach(function(d){if(d.querySelector('svg.chart'))d.scrollLeft=d.scrollWidth});
+</script><script>if(innerWidth<760)document.querySelectorAll('.scroll').forEach(function(d){var s=d.querySelector('svg.chart');if(!s)return;
+// Tagesdiagramme: die aktuelle Uhrzeit (bzw. das Ladefenster) zeigen, etwas links vom Rand; Monatsdiagramme: das Ende
+var f=s.getAttribute('data-fokus');d.scrollLeft=f===null?d.scrollWidth:Math.max(0,parseFloat(f)*s.getBoundingClientRect().width-d.clientWidth/3)});
 document.querySelectorAll('table').forEach(function(t){var h=null;t.querySelectorAll('tr').forEach(function(r){var th=r.querySelectorAll(':scope>th');if(th.length){h=Array.from(th).map(function(x){return x.textContent.trim()});return}
 if(!h)return;var i=0;r.querySelectorAll(':scope>td').forEach(function(td){var n=td.colSpan||1;if(n==1&&h[i]&&!td.hasAttribute('data-label'))td.setAttribute('data-label',h[i]);i+=n})})})</script>
 <script>(function(){try{var z=sessionStorage.getItem('vzev-assistent');if(z&&!/aufgaben/.test(location.pathname)){var a=document.createElement('a');

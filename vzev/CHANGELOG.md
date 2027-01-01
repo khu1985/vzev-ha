@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1
+
+- Tagesdiagramme auf dem Handy (Prognose, dynamische Preise): zeigen beim Öffnen die aktuelle Uhrzeit – bei «Morgen» das erste Ladefenster – statt ans Ende des Tages zu springen. Bisher sah man morgens nur den Nachmittag, nicht das laufende Ladefenster.
+
 ## 0.21.0
 
 - Primeo-Tarife 2027: Die Seite «Tarife» zeigt die Werte aus dem Preisblatt 2027 (Kundengruppe Basis, Primeo Standard, Region Basel, inkl. Konzessionsabgabe und MWST) und trägt sie mit «Übernehmen» ab 01.01.2027 ein: Netzstrom HT 0.346036, NT 0.279642 CHF/kWh, Grundpreis pro Zähler 8.25 CHF/Monat. Der Solarpreis wird unverändert fürs neue Jahr weitergeführt.

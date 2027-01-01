@@ -84,7 +84,12 @@ if(d){t.textContent=d;t.style.display='block';var x=e.clientX+14,y=e.clientY+14;
 </script>"""
 
 
-def tagesverlauf(reihen, einheit="Rp./kWh", hoehe=240):
+def _fokus(m, links, pw, breite):
+    """Anteil der Diagrammbreite, den das Handy beim seitlichen Scrollen zeigen soll (sonst springt es ans Ende)."""
+    return "" if m is None else f' data-fokus="{(links + m / 1440 * pw) / breite:.3f}"'
+
+
+def tagesverlauf(reihen, einheit="Rp./kWh", hoehe=240, fokus=None):
     """Treppenlinien über einen Tag. reihen = [(name, farbe, [(minute_seit_mitternacht, wert), …])]."""
     werte = [w for _, _, pkt in reihen for _, w in pkt]
     if not werte:
@@ -96,7 +101,7 @@ def tagesverlauf(reihen, einheit="Rp./kWh", hoehe=240):
     pw, ph = breite - links - rechts, hoehe - unten - oben
     x = lambda m: links + m / 1440 * pw
     y = lambda v: oben + ph - (v - lo) / (hi - lo) * ph
-    t = [f'<svg class="chart" viewBox="0 0 {breite} {hoehe}" role="img" aria-label="Preisverlauf" style="width:100%;min-width:560px;height:auto">']
+    t = [f'<svg class="chart"{_fokus(fokus, links, pw, breite)} viewBox="0 0 {breite} {hoehe}" role="img" aria-label="Preisverlauf" style="width:100%;min-width:560px;height:auto">']
     for v in ticks:
         t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
                  f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v, 0 if hi >= 10 else 1)}</text>')
@@ -181,7 +186,8 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     x = lambda m: links + m / 1440 * pw
     y = lambda v: oben + ph - v / hi * ph
     yr = lambda v: oben + ph - v / rhi * ph
-    t = [f'<svg class="chart" viewBox="0 0 {breite} {hoehe}" role="img" aria-label="PV-Prognose" style="width:100%;min-width:560px;height:auto">']
+    fokus = jetzt if jetzt is not None else (min(a for a, _ in fenster) if fenster else 0)   # jetzt, sonst das Ladefenster
+    t = [f'<svg class="chart"{_fokus(fokus, links, pw, breite)} viewBox="0 0 {breite} {hoehe}" role="img" aria-label="PV-Prognose" style="width:100%;min-width:560px;height:auto">']
     for a, b in fenster:
         t.append(f'<rect x="{x(a):.1f}" y="{oben}" width="{x(b) - x(a):.1f}" height="{ph}" fill="{FARBEN["rueck"]}" opacity="0.12"/>')
     for v in ticks:

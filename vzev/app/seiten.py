@@ -764,7 +764,8 @@ def preis_infos():
         reihen.append((f"{label} {d:%d.%m.}", farbe, pkt))
     naechster = S.collector.naechster.strftime("%H:%M") if getattr(S.collector, "naechster", None) else None
     return dict(e=e, status=pa.status, fehler=pa.fehler, letzter=pa.letzter.strftime("%d.%m. %H:%M") if pa.letzter else None,
-                naechster=naechster, tage=tage, typ=typ, chart=(diagramme.STIL + diagramme.tagesverlauf(reihen)) if reihen else "")
+                naechster=naechster, tage=tage, typ=typ, chart=(diagramme.STIL + diagramme.tagesverlauf(
+                    reihen, fokus=datetime.now().hour * 60 + datetime.now().minute)) if reihen else "")
 
 
 # --- Einstellungen ------------------------------------------------------------

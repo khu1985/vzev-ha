@@ -909,3 +909,15 @@ def test_tarif_erinnerung_im_januar():
     jan = aufgaben.stehende(cfg, zst, date(2027, 1, 5))
     assert jan and jan[0]["titel"] == "Tarife ab 01.01.2027 eintragen" and not jan[0]["ok"] and "mit einem Knopf" in jan[0]["text"]
     assert aufgaben.stehende(cfg, zst, date(2027, 4, 5)) == []
+
+
+def test_tagesdiagramm_fokus():
+    """Tagesdiagramme zeigen auf dem Handy die aktuelle Uhrzeit bzw. das Ladefenster, nicht das Ende des Tages."""
+    import diagramme
+    h = diagramme.prognose_tag([(0, 30, 1, 0.5, 2)], fenster=[(120, 240)], jetzt=450)
+    assert 'data-fokus="0.' in h and h.index("data-fokus") < h.index("viewBox")
+    morgen = diagramme.prognose_tag([(0, 30, 1, 0.5, 2)], fenster=[(120, 240)])
+    f_jetzt = float(h.split('data-fokus="')[1].split('"')[0])
+    f_fenster = float(morgen.split('data-fokus="')[1].split('"')[0])
+    assert f_fenster < f_jetzt < 0.5
+    assert 'data-fokus=' in diagramme.tagesverlauf([("Heute", "#000", [(0, 10), (15, 12)])], fokus=600)
