@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1
+
+- Verbrauchsmodell: «Noch nicht aktiv» nennt jetzt immer den Grund (Entität fehlt, Statistik nicht abrufbar, zu wenig Tage, Tagesprofil fehlt, keine Temperatur für heute) und meldet, wenn die Wetterprognose nicht abrufbar ist oder keine Wetter-Entität (weather.…) eingetragen ist.
+- Ohne Messung und Vorhersage nimmt das Modell das letzte Tagesmittel aus der Statistik (höchstens 3 Tage alt), statt gar nicht zu rechnen – direkt nach dem Update hat der Datensammler noch keine Aussentemperatur gespeichert.
+
 ## 0.23.0
 
 - Verbrauchsprognose mit Aussentemperatur: Statt des Durchschnitts der letzten 4 Wochen rechnet die App den Haushalt nach Tagesprofil (Werktag/Wochenende) und jede Wärmepumpe nach Heizgradtagen – gelernt aus der Langzeit-Statistik von Home Assistant, mit der Temperaturprognose für heute und morgen. Kalte Tage bekommen mehr Verbrauch, die Batteriesteuerung plant dann mehr Netzladung.

@@ -95,7 +95,11 @@ def modell(cfg, heute=None):
                 kwh = {d2: s2 - s1 for (d1, s1), (d2, s2) in zip(summen, summen[1:]) if (d2 - d1).days == 1}
                 m = anpassen([(temp.get(d), k) for d, k in kwh.items() if d in temp])
                 wps.append(dict(w, modell=m, tage=[(d, temp[d], kwh[d]) for d in sorted(kwh) if d in temp][-14:]))
-            ergebnis = dict(wps=wps, fehler=None if any(w["modell"] for w in wps) else "zu wenig Tage mit Temperatur und Verbrauch")
+            letzte = max(temp) if temp else None
+            ergebnis = dict(wps=wps, letzte_temp=(letzte, temp[letzte]) if letzte else None,
+                            fehler=None if any(w["modell"] for w in wps) else
+                            ("keine Langzeit-Statistik der Aussentemperatur" if not temp else
+                             "zu wenig Tage mit Temperatur und Verbrauch (mindestens 14; hat der Zähler eine Langzeit-Statistik?)"))
         except Exception as ex:  # noqa: BLE001
             S.log.debug("Verbrauchsmodell: %s", ex)
             ergebnis = dict(wps=[], fehler=f"Statistik nicht abrufbar: {ex}")
@@ -158,7 +162,33 @@ def tagesmittel(cfg, db, tag):
     werte = gemessen + prog
     if werte:
         return sum(werte) / len(werte), ("Prognose" if prog and not gemessen else "gemessen und Prognose" if prog else "gemessen")
+    # weder Messung noch Vorhersage: letztes Tagesmittel aus der Statistik (besser als gar keine Temperatur)
+    lt = (_PUFFER.get("modell") or (None, {}))[1].get("letzte_temp") if _PUFFER.get("modell") else None
+    if lt and (tag - lt[0]).days <= 3:
+        return lt[1], f"wie am {lt[0]:%d.%m.} (keine Prognose)"
     return None, None
+
+
+def warum_nicht(db, cfg, heute=None):
+    """Grund, warum das Modell nicht rechnet (für die Anzeige); None, wenn es rechnet."""
+    heute = heute or date.today()
+    e = einstellungen(cfg)
+    if not e["aussen"]:
+        return "Entität der Aussentemperatur fehlt"
+    if not e["wps"]:
+        return "keine Wärmepumpen-Zähler unter Einstellungen → Zähler"
+    m = modell(cfg, heute)
+    if m.get("fehler"):
+        return m["fehler"]
+    pr = _profile(db, cfg, heute)
+    if not pr:
+        return "Tagesprofil fehlt: zu wenig Messwerte der Zähler (1. OG, 2. OG, Allgemein) in den letzten 4 Wochen"
+    if not any(w["entity"] in pr["anteile"] for w in m["wps"] if w.get("modell")):
+        return "Tagesprofil der Wärmepumpen fehlt: zu wenig Messwerte ihrer Zähler in den letzten 2 Wochen"
+    if tagesmittel(cfg, db, heute)[0] is None:
+        return ("keine Temperatur für heute: Wetterprognose nicht abrufbar" + (f" ({e['wetter']} – eine Wetter-Entität weather.… eintragen)"
+                if e["wetter"] and not e["wetter"].startswith("weather.") else "") + ", und der Datensammler hat noch keine Messung")
+    return None
 
 
 # ---------------------------------------------------------------- Profile
@@ -245,4 +275,6 @@ def uebersicht(db, cfg, heute=None):
             prof = pr["haushalt"]["wochenende" if d.weekday() >= 5 else "werktag"]
             haushalt = sum(prof.values()) / 4
         tage.append(dict(tag=d, temp=t, quelle=quelle, wp=wp, haushalt=haushalt))
-    return dict(modell=m, tage=tage, aktiv=verbrauch_tag(db, cfg, heute, heute) is not None, e=einstellungen(cfg))
+    aktiv = verbrauch_tag(db, cfg, heute, heute) is not None
+    return dict(modell=m, tage=tage, aktiv=aktiv, grund=None if aktiv else warum_nicht(db, cfg, heute), e=einstellungen(cfg),
+                wetter_ok=bool(_prognose_roh(cfg)))

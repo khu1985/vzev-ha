@@ -39,3 +39,15 @@ def test_kalter_tag_braucht_mehr(monkeypatch):
 def test_ohne_einstellungen_kein_modell():
     assert V.modell({"homeassistant": {}})["wps"] == []
     assert V.verbrauch_tag(None, {"homeassistant": {}}, date(2027, 1, 4)) is None
+
+
+def test_warum_nicht(monkeypatch):
+    cfg = {"homeassistant": {"aussentemperatur": "sensor.aussen", "wetterprognose": "sensor.meteoswiss",
+                             "waermepumpen": [{"name": "Heizung", "entity": "sensor.hz"}]}}
+    assert V.warum_nicht(None, {"homeassistant": {}}) == "Entität der Aussentemperatur fehlt"
+    m = {"grund": 2.0, "anteil": 1.5, "grenze": 15, "n": 60, "r2": 0.9}
+    monkeypatch.setattr(V, "modell", lambda cfg, heute=None: {"wps": [{"name": "Heizung", "entity": "sensor.hz", "modell": m}], "fehler": None})
+    monkeypatch.setattr(V, "_profile", lambda db, cfg, heute: {"haushalt": {}, "anteile": {"sensor.hz": {}}})
+    monkeypatch.setattr(V, "tagesmittel", lambda cfg, db, tag: (None, None))
+    g = V.warum_nicht(None, cfg)
+    assert "keine Temperatur für heute" in g and "weather." in g

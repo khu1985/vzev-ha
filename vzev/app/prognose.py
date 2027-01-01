@@ -158,7 +158,8 @@ Die App rechnet nach jeder Ablesung neu.</p>
 <p class="muted">Gelernt aus der Langzeit-Statistik von Home Assistant (bis ein Jahr, Tagesmittel aussen und Tagesverbrauch jedes Zählers), einmal am Tag.
 Verteilt über den Tag nach dem Profil der letzten 2 Wochen. Haushalt: Tagesprofil der letzten 4 Wochen ohne Ladestation und Wärmepumpen, Werktag und Wochenende getrennt.
 R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
-{% else %}<p class="muted">Noch nicht aktiv{% if vm.modell.fehler %}: {{ vm.modell.fehler }}{% endif %}. Bis dahin gilt der Durchschnitt der letzten 4 Wochen.</p>{% endif %}
+{% else %}<div class="msg warn">Noch nicht aktiv: {{ vm.grund or vm.modell.fehler or 'Grund unbekannt' }}. Bis dahin gilt der Durchschnitt der letzten 4 Wochen.</div>{% endif %}
+{% if vm.e.wetter and not vm.wetter_ok %}<p class="muted">Wetterprognose von {{ vm.e.wetter }} nicht abrufbar{{ ' – für die stündliche Vorhersage braucht es eine Wetter-Entität (weather.…)' if not vm.e.wetter.startswith('weather.') }}.</p>{% endif %}
 <form method="post" action="prognose?teil=modell"><table class="form">
 <tr><td class="l">Aussentemperatur</td><td class="l"><input aria-label="Aussentemperatur" name="aussentemperatur" value="{{ vm.e.aussen or '' }}" placeholder="sensor.…_aussentemperatur" style="width:320px"></td></tr>
 <tr><td class="l">Wetterprognose</td><td class="l"><input aria-label="Wetterprognose" name="wetterprognose" value="{{ vm.e.wetter or '' }}" placeholder="weather.…" style="width:320px"></td></tr>
@@ -360,7 +361,7 @@ def seite():
         vm = verbrauchsmodell.uebersicht(db, cfg, heute)
     except Exception as e:  # noqa: BLE001
         S.log.debug("Verbrauchsmodell: %s", e)
-        vm = dict(aktiv=False, modell=dict(wps=[], fehler=str(e)), tage=[], e=verbrauchsmodell.einstellungen(cfg))
+        vm = dict(aktiv=False, modell=dict(wps=[], fehler=str(e)), tage=[], e=verbrauchsmodell.einstellungen(cfg), grund=str(e), wetter_ok=False)
     tr = treffer(db, cfg, heute)
     gueltig = [r["abw"] for r in tr if r["abw"] is not None]
     tq = dict(mittel=sum(gueltig) / len(gueltig) if gueltig else 0, im_band=sum(r["im_band"] for r in tr), n=len(tr))
