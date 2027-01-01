@@ -935,3 +935,21 @@ def test_batteriesteuerung_seite_und_einstellungen(app):
     r = c.post("/batterie?teil=steuerung", data={"kapazitaet_kwh": "25", "reserve_prozent": "90", "max_netz_prozent": "80",
                                                  "ladeleistung_kw": "5", "verschleiss_rp": "5"})
     assert "c=warn" in r.headers["Location"]
+
+
+def test_preise_als_endpreis(app):
+    """Tarife und Prognose zeigen den Endpreis: integrated + Konzessionsabgabe auf grid_usage, plus MWST."""
+    server, c, d, quelle = app
+    from datetime import date
+    heute = date.today().isoformat()
+    with server.collector._db() as db:
+        server.preisabruf.db  # Tabelle anlegen
+        db.execute("DELETE FROM preise WHERE start_lokal LIKE ?", (heute + "%",))
+        db.executemany("INSERT OR REPLACE INTO preise (start_utc, typ, start_lokal, ende_lokal, chf_kwh) VALUES (?,?,?,?,?)",
+                       [(f"{heute}T10:00_{t}", t, f"{heute}T10:00:00", f"{heute}T10:15:00", v) for t, v in (("integrated", 0.20), ("grid_usage", 0.10))])
+    import prognose
+    r = __import__("core").dyn_regeln(server.config())
+    erwartet = (0.20 + float(r["konzession_prozent"]) / 100 * 0.10) * (1 + float(r["mwst_prozent"]) / 100) * 100
+    assert abs(prognose.preise_tag(server.collector._db, server.config(), date.today())[0][1] - erwartet) < 0.01
+    h = c.get("/tarife").get_data(as_text=True)
+    assert "Endpreis pro kWh" in h and f"{erwartet:.1f}" in h

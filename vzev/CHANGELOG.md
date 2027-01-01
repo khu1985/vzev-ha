@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.1
+
+- Strompreise überall als Endpreis: Die Preiskarte unter «Tarife» zeigt – wie Prognose und Batteriesteuerung – den Preis inkl. Konzessionsabgabe und MWST, wie er auf der Stromrechnung steht (bisher den Rohpreis der Schnittstelle). Legende und Tooltip im Prognose-Diagramm heissen «Endpreis».
+
 ## 0.22.0
 
 - Batteriesteuerung für den dynamischen Tarif: Die App plant pro Viertelstunde «laden», «halten» oder «normal» und schreibt den passenden Backup-SOC als `sensor.vzev_batterie_backup_soc` nach Home Assistant. Eine einfache Automation übernimmt ihn in den Wechselrichter (Modus «Backup/Reserve»).

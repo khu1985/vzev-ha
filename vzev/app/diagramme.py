@@ -242,14 +242,14 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
         if q in vq:
             zeilen.append(f"Üblicher Verbrauch: {_zahl(vq[q], 2)} kW")
         if q in pq:
-            zeilen.append(f"Strompreis: {_zahl(pq[q], 1)} Rp./kWh")
+            zeilen.append(f"Endpreis: {_zahl(pq[q], 1)} Rp./kWh")
         if len(zeilen) > 1:
             t.append(f'<rect class="hit" x="{x(q):.1f}" y="{oben}" width="{x(q + 15) - x(q):.1f}" height="{ph}" data-tip="{escape(chr(10).join(zeilen))}"/>')
     t.append("</svg>")
     lg = [(FARBEN["solar"], "PV-Prognose (Band 10–90 %)", "dash")] if pv else []
     lg += [(FARBEN["solar"], "PV gemessen", "")] if gemessen else []
     lg += [(FARBEN["netz"], "Üblicher Verbrauch Haus", "")] if verbrauch else []
-    lg += [(FARBEN["uebrige"], "Dynamischer Strompreis (rechts)", "")] if preis else []
+    lg += [(FARBEN["uebrige"], "Endpreis dynamisch inkl. Konzession und MWST (rechts)", "")] if preis else []
     lg += [(FARBEN["rueck"], "Günstig aus dem Netz laden", "flaeche")] if fenster else []
     legende = "".join(
         f'<span class="lg"><i style="background:{f};{"opacity:.35;" if art == "flaeche" else ""}'

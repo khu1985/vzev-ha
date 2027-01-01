@@ -797,11 +797,12 @@ def preis_infos():
     typ = e["tarif_typ"] or next((t for t in preise.TYPEN if t in vorhanden), None)
     tage, reihen = [], []
     heute = date.today()
+    import prognose
     for d, label, farbe in [(heute, "Heute", diagramme.FARBEN["netz"]), (heute + timedelta(days=1), "Morgen", diagramme.FARBEN["solar"])]:
-        rows = preise.tag(pa.db, d, typ) if typ else []
-        if not rows:
+        # Endpreis inkl. Konzessionsabgabe und MWST, wie auf der Prognose und in der Batteriesteuerung
+        pkt = prognose.preise_tag(pa.db, S.config(), d)
+        if not pkt:
             continue
-        pkt = [(int(s[11:13]) * 60 + int(s[14:16]), v * 100) for s, v in rows]
         w = [v for _, v in pkt]
         stunden = {}
         for m, v in pkt:
@@ -862,7 +863,7 @@ PREISKARTE = """<div class="card"><h2>Dynamische Strompreise</h2>
 {% if p.fehler %}<div class="msg warn">Abruf fehlgeschlagen: {{ p.fehler }}</div>{% endif %}
 {% if p.tage %}<div class="grid" style="margin:12px 0">{% for t in p.tage %}<div class="kpi"><div class="t">{{ t.label }}</div>
 <div class="v">{{ '%.1f'|format(t.mittel) }} <small>Rp./kWh Ø</small></div><div class="s">{{ '%.1f'|format(t.min) }} – {{ '%.1f'|format(t.max) }} Rp., günstigste Stunde ab {{ t.guenstig }}</div></div>{% endfor %}</div>
-{{ p.chart|safe }}<p class="muted">Typ «{{ p.typ }}», ohne kantonale/kommunale Abgaben und MWST.</p>{% endif %}
+{{ p.chart|safe }}<p class="muted">Endpreis pro kWh: Preis der Schnittstelle (Typ «integrated», Energie und Netz) plus Konzessionsabgabe und MWST, wie er auf der Stromrechnung steht – ohne Grundpreis und Messung.</p>{% endif %}
 <form method="post" action="preise_abrufen" data-busy="Strompreise werden abgerufen …" style="margin-top:8px"><button>Jetzt abrufen</button></form>
 <details style="margin-top:12px"><summary class="muted">Schnittstelle einstellen</summary>
 <form method="post" action="tarife?teil=dynamisch"><table class="form">
