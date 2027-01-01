@@ -227,9 +227,25 @@ def berechnen(db, cfg, jetzt=None):
     """Plan und Empfehlung: dict(plan, soc, backup_soc, modus, grund, regeln)."""
     r = regeln(cfg)
     soc = aktueller_soc(db, cfg)
-    plan = planen(viertelstunden(db, cfg, jetzt), soc, r) if soc is not None else []
+    viertel = viertelstunden(db, cfg, jetzt) if soc is not None else []
+    plan = planen(viertel, soc, r) if soc is not None else []
     wert, modus, grund = backup_soc(plan, soc, r)
-    return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r)
+    return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r, bilanz=bilanz(viertel, plan, soc, r))
+
+
+def bilanz(viertel, plan, soc, r):
+    """Zusammenfassung bis zum Ende des Plans – damit nachvollziehbar ist, warum wie viel geladen wird."""
+    if not viertel or soc is None:
+        return None
+    preise = [v[1] for v in viertel]
+    schwelle = min(preise) / r["wirkungsgrad"] + r["verschleiss_rp"]
+    tage = sorted({v[0].date() for v in viertel})
+    return dict(bis=viertel[-1][0] + timedelta(minutes=15), viertel=len(viertel), tage=tage,
+                fehlbedarf=sum(v[2] for v in viertel), ueberschuss=sum(v[3] for v in viertel),
+                teuer=sum(v[2] for v in viertel if v[1] >= schwelle), schwelle=schwelle,
+                preis_min=min(preise), preis_max=max(preise),
+                batterie=max(0.0, r["kapazitaet_kwh"] * (soc - r["reserve_prozent"]) / 100),
+                netz=sum(p["netz_kwh"] for p in plan))
 
 
 def ladefenster(plan, tag=None):

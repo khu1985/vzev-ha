@@ -709,6 +709,13 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
   <div class="s">{% if ist is none %}{{ bp.regeln.backup_soc_entity }} nicht abrufbar{% elif ist|round|int == bp.backup_soc %}stimmt mit der Empfehlung überein{% else %}weicht ab – läuft die Automation?{% endif %}</div></div>
  <div class="kpi"><div class="t">Ladestand</div><div class="v">{{ '%.0f'|format(bp.soc) }} %</div><div class="s">{{ '%.1f'|format(bp.soc / 100 * bp.regeln.kapazitaet_kwh) }} von {{ bp.regeln.kapazitaet_kwh|round(1) }} kWh</div></div>
 </div>
+{% if bp.bilanz %}{% set b = bp.bilanz %}<table style="margin-bottom:14px"><tr><th class="l" colspan="2">Bilanz bis {{ b.bis.strftime('%d.%m. %H:%M') }} ({{ b.viertel }} Viertelstunden mit Preis)</th></tr>
+<tr><td class="l">Fehlbedarf (Verbrauch, den die Sonne nicht deckt)</td><td>{{ '%.1f'|format(b.fehlbedarf) }} kWh</td></tr>
+<tr><td class="l">davon teurer als {{ '%.1f'|format(b.schwelle) }} Rp. (lohnt sich aus der Batterie)</td><td>{{ '%.1f'|format(b.teuer) }} kWh</td></tr>
+<tr><td class="l">Solarüberschuss</td><td>{{ '%.1f'|format(b.ueberschuss) }} kWh</td></tr>
+<tr><td class="l">Batterie jetzt über der Reserve</td><td>{{ '%.1f'|format(b.batterie) }} kWh</td></tr>
+<tr><td class="l">aus dem Netz geplant</td><td>{{ '%.1f'|format(b.netz) }} kWh</td></tr>
+<tr><td class="l">Preise</td><td>{{ '%.1f'|format(b.preis_min) }}–{{ '%.1f'|format(b.preis_max) }} Rp.</td></tr></table>{% endif %}
 {% if ab %}<div class="scroll"><table><tr><th class="l">Zeit</th><th class="l">Plan</th><th>Preis Rp./kWh</th><th>aus dem Netz kWh</th><th>Ladestand danach</th></tr>
 {% for a in ab %}<tr><td class="l">{{ a.von.strftime('%a %H:%M')|replace('Mon','Mo')|replace('Tue','Di')|replace('Wed','Mi')|replace('Thu','Do')|replace('Fri','Fr')|replace('Sat','Sa')|replace('Sun','So') }}–{{ a.bis.strftime('%H:%M') }}</td>
 <td class="l">{{ {'laden': 'aus dem Netz laden', 'halten': 'halten (Netz günstiger)', 'entladen': 'entladen', 'normal': 'normal (Sonne)'}[a.modus] }}</td>

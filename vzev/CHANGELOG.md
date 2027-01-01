@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.3
+
+- Batteriesteuerung: Bilanz bis zum Ende des Plans – Fehlbedarf (Verbrauch, den die Sonne nicht deckt), davon über der Lohn-Schwelle, Solarüberschuss, Energie in der Batterie, geplante Netzladung, Preisspanne. So ist nachvollziehbar, warum die App wie viel lädt.
+
 ## 0.23.2
 
 - Dynamische Strompreise: neues Antwortformat der Primeo-Schnittstelle ab 2027 (Merkblatt «Primeo Dynamisch», api/v2). Pro Tariftyp kommt jetzt ein Objekt mit Grundpreis («base», CHF/Monat) und Preis pro kWh («energy») statt einer Liste – die App las dadurch ab dem 2. Januar 0 Viertelstunden. Das alte Format wird weiterhin gelesen.
