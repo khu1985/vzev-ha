@@ -314,6 +314,21 @@ def ladefenster(plan, tag=None):
     return out
 
 
+def mit_ziel(ab, soc_jetzt, r):
+    """Jedem Abschnitt den Backup-SOC geben, den der Sensor dann setzt (wie backup_soc für die aktuelle Viertelstunde)."""
+    reserve = int(r["reserve_prozent"])
+    vorher = soc_jetzt if soc_jetzt is not None else reserve
+    for a in ab:
+        if a["modus"] == "laden":
+            a["ziel"] = max(reserve, min(int(r["max_netz_prozent"]), int(-(-a["soc_bis"] // 1))))
+        elif a["modus"] == "halten" and vorher > reserve + 1:
+            a["ziel"] = max(reserve, int(vorher) - 1)
+        else:
+            a["ziel"] = reserve
+        vorher = a["soc_bis"]
+    return ab
+
+
 def abschnitte(plan):
     """Plan zu zusammenhängenden Abschnitten gleichen Modus: [dict(von, bis, modus, preis_min, preis_max, netz_kwh, soc_bis)]."""
     out = []

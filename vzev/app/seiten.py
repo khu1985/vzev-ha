@@ -716,9 +716,10 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
 <tr><td class="l">Batterie jetzt über der Reserve</td><td>{{ '%.1f'|format(b.batterie) }} kWh</td></tr>
 <tr><td class="l">aus dem Netz geplant</td><td>{{ '%.1f'|format(b.netz) }} kWh</td></tr>
 <tr><td class="l">Preise</td><td>{{ '%.1f'|format(b.preis_min) }}–{{ '%.1f'|format(b.preis_max) }} Rp.</td></tr></table>{% endif %}
-{% if ab %}<div class="scroll"><table><tr><th class="l">Zeit</th><th class="l">Plan</th><th>Preis Rp./kWh</th><th>aus dem Netz kWh</th><th>Ladestand danach</th></tr>
+{% if ab %}<div class="scroll"><table><tr><th class="l">Zeit</th><th class="l">Plan</th><th>Ziel-SOC (Backup)</th><th>Preis Rp./kWh</th><th>aus dem Netz kWh</th><th>Ladestand danach</th></tr>
 {% for a in ab %}<tr><td class="l">{{ a.von.strftime('%a %H:%M')|replace('Mon','Mo')|replace('Tue','Di')|replace('Wed','Mi')|replace('Thu','Do')|replace('Fri','Fr')|replace('Sat','Sa')|replace('Sun','So') }}–{{ a.bis.strftime('%H:%M') }}</td>
 <td class="l">{{ {'laden': 'aus dem Netz laden', 'halten': 'halten (Netz günstiger)', 'entladen': 'entladen', 'normal': 'normal (Sonne)'}[a.modus] }}</td>
+<td>{{ a.ziel }} %</td>
 <td>{{ '%.1f'|format(a.preis_min) }}{% if a.preis_max - a.preis_min > 0.05 %}–{{ '%.1f'|format(a.preis_max) }}{% endif %}</td>
 <td>{{ '%.1f'|format(a.netz_kwh) if a.netz_kwh > 0.05 else '' }}</td><td>{{ '%.0f'|format(a.soc_bis) }} %</td></tr>{% endfor %}</table></div>
 {% else %}<p class="muted">Noch kein Plan: dafür braucht es dynamische Preise, PV-Prognose und den üblichen Verbrauch.</p>{% endif %}{% endif %}
@@ -797,7 +798,7 @@ def batterie():
     bp = batterieplan.berechnen(S.collector._db, cfg)
     import sensoren
     ist = batterieplan.eingestellt(bp["regeln"], S.collector) if bp["soc"] is not None else None
-    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ist=ist, ab=batterieplan.abschnitte(bp["plan"])[:16], praefix=sensoren.einstellungen(cfg)[1])
+    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ist=ist, ab=batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], bp["regeln"])[:16], praefix=sensoren.einstellungen(cfg)[1])
     return S.page("Batterie", plan_html + render_template_string(BATTERIE, r=r, monate=monate, akt=akt, monat=date.today().strftime("%m.%Y"), p=preis_infos(),
                                                      soc=soc, **statistik_formular(cfg)) + render_template_string(STEUERUNG_FORM, r=bp["regeln"], strategien=batterieplan.STRATEGIEN))
 

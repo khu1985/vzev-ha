@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1
+
+- Batteriesteuerung: Jeder Abschnitt im Plan zeigt den Ziel-SOC (Backup-SOC), den der Sensor dann setzt – auch als Attribut `plan` am Sensor.
+
 ## 0.24.0
 
 - Batteriesteuerung, neues Ladeziel «sicher» (Standard): In der günstigsten Nachtphase lädt die App so weit auf, dass die Sonne die Batterie tagsüber gerade noch ganz füllt – kein Solarstrom wird verdrängt, und der Rest bleibt als Puffer, falls mehr verbraucht wird oder weniger Sonne kommt als prognostiziert. Aufgefüllt wird nur in den günstigsten Viertelstunden (höchstens 1 Rp. über dem Tiefstpreis). «knapp» lädt wie bisher nur den berechneten Bedarf; einstellbar unter «Einstellungen Batteriesteuerung».

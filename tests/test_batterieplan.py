@@ -121,3 +121,16 @@ def test_sicher_auffuellen_bis_die_sonne_voll_macht():
     mittag = [p for p in sicher if p["zeit"].day == 3 and 10 <= p["zeit"].hour < 14]
     assert max(p["soc"] for p in mittag) > 99                 # die Sonne macht voll
     assert all(p["netz_kwh"] == 0 for p in sicher if p["preis"] > 16)   # nur in der günstigen Nacht
+
+
+def test_ziel_soc_pro_abschnitt():
+    r = dict(R, ladeleistung_kw=13.5)
+    plan = B.planen(tag(winter), 40, r)
+    ab = B.mit_ziel(B.abschnitte(plan), 40, r)
+    for a in ab:
+        assert 15 <= a["ziel"] <= 100
+        if a["modus"] == "laden":
+            assert a["ziel"] >= a["soc_bis"] - 0.01
+        if a["modus"] in ("normal", "entladen"):
+            assert a["ziel"] == 15
+    assert ab[0]["ziel"] == B.backup_soc(plan, 40, r)[0]   # gleich wie der Sensor jetzt

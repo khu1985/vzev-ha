@@ -191,10 +191,10 @@ def berechnen(heute=None):
         if not ((cfg.get("homeassistant") or {}).get("solis") or {}).get("batterie_soc"):
             return
         bp = batterieplan.berechnen(S.collector._db, cfg)   # ohne Plan: Reserve – nie einen alten Ladebefehl stehen lassen
-        ab = batterieplan.abschnitte(bp["plan"])
+        ab = batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], bp["regeln"])
         s.append(Sensor("batterie_backup_soc", "Batterie Backup-SOC empfohlen", bp["backup_soc"], "%", "", "measurement", "mdi:battery-sync",
                         {"modus": bp["modus"], "grund": bp["grund"], "ladestand": _r(bp["soc"], 0),
-                         "plan": [{"von": a["von"].isoformat(), "bis": a["bis"].isoformat(), "modus": a["modus"],
+                         "plan": [{"von": a["von"].isoformat(), "bis": a["bis"].isoformat(), "modus": a["modus"], "backup_soc": a["ziel"],
                                    "netz_kwh": _r(a["netz_kwh"], 1), "ladestand": _r(a["soc_bis"], 0)} for a in ab[:8]]}))
     sicher(batterie)
     return s
