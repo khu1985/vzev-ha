@@ -172,7 +172,10 @@ class Collector:
         if kurz:
             log.debug("Datensammler: kurz keine Werte für %s", ", ".join(kurz))
         with self._db() as c:
-            c.executemany("INSERT OR REPLACE INTO messwerte VALUES (?, ?, ?)", rows)
+            # Der Stand gilt für den Beginn der Viertelstunde. Eine spätere Ablesung in derselben Viertelstunde (Neustart,
+            # Knopf «Jetzt ablesen») überschreibt ihn nicht – sonst bekäme die Viertelstunde davor zu viel und diese zu wenig.
+            puenktlich = datetime.now() - ts <= timedelta(minutes=2)
+            c.executemany(f"INSERT OR {'REPLACE' if puenktlich else 'IGNORE'} INTO messwerte VALUES (?, ?, ?)", rows)
             c.executemany("INSERT OR REPLACE INTO entitaeten VALUES (?, ?, ?, ?, ?)", meta)
         if self.last_run is None:
             log.info("Datensammler: erster Abruf, %d von %d Entitäten gespeichert", len(rows), len(self.entities()))

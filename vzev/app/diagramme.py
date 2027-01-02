@@ -169,11 +169,11 @@ def balken_h(zeilen, einheit):
     return "".join(out)
 
 
-def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280, jetzt=None, verbrauch_ist=()):
+def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280, jetzt=None, verbrauch_ist=(), vorlaeufig=False):
     """Ein Tag in kW (links) und Rp./kWh (rechts).
     pv = [(minute, minuten, kw50, kw10, kw90)] Prognose mit Bandbreite; gemessen/verbrauch = [(minute, kw)];
     verbrauch = Prognose (gestrichelt), verbrauch_ist = gemessen (durchgezogen);
-    preis = [(minute, rp)] als Treppe; fenster = [(von_minute, bis_minute)] als grüne Fläche; jetzt = Minute."""
+    preis = [(minute, rp)] als Treppe (vorlaeufig: angenommen wie heute, gestrichelt); fenster = [(von_minute, bis_minute)] als grüne Fläche; jetzt = Minute."""
     if not pv and not gemessen:
         return '<p class="muted">Für diesen Tag gibt es noch keine Prognose.</p>'
     kw_max = max([p[4] for p in pv] + [w for _, w in gemessen] + [w for _, w in verbrauch] + [w for _, w in verbrauch_ist] + [0.5])
@@ -223,7 +223,8 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
         for i, (m, v) in enumerate(preis):
             m2 = preis[i + 1][0] if i + 1 < len(preis) else m + 15
             d += (f"M{x(m):.1f},{yr(v):.1f}" if i == 0 else f" V{yr(v):.1f}") + f" H{x(m2):.1f}"
-        t.append(f'<path d="{d}" fill="none" stroke="{FARBEN["uebrige"]}" stroke-width="1.6" stroke-linejoin="round"/>')
+        t.append(f'<path d="{d}" fill="none" stroke="{FARBEN["uebrige"]}" stroke-width="1.6" stroke-linejoin="round"'
+                 + (' stroke-dasharray="6 4" opacity="0.8"' if vorlaeufig else "") + "/>")
     if jetzt is not None:
         t.append(f'<line x1="{x(jetzt):.1f}" x2="{x(jetzt):.1f}" y1="{oben}" y2="{oben + ph}" stroke="#16201C" stroke-width="1" stroke-dasharray="2 3"/>')
     # Tooltip pro Viertelstunde mit allen Werten
@@ -248,7 +249,7 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
         if q in viq:
             zeilen.append(f"Verbrauch gemessen: {_zahl(viq[q], 2)} kW")
         if q in pq:
-            zeilen.append(f"Endpreis: {_zahl(pq[q], 1)} Rp./kWh")
+            zeilen.append(f"Endpreis{' vorläufig (wie heute)' if vorlaeufig else ''}: {_zahl(pq[q], 1)} Rp./kWh")
         if len(zeilen) > 1:
             t.append(f'<rect class="hit" x="{x(q):.1f}" y="{oben}" width="{x(q + 15) - x(q):.1f}" height="{ph}" data-tip="{escape(chr(10).join(zeilen))}"/>')
     t.append("</svg>")
@@ -256,7 +257,8 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     lg += [(FARBEN["solar"], "PV gemessen", "")] if gemessen else []
     lg += [(FARBEN["netz"], "Verbrauch Prognose (inkl. Wärmepumpen)", "dash")] if verbrauch else []
     lg += [(FARBEN["netz"], "Verbrauch gemessen", "")] if verbrauch_ist else []
-    lg += [(FARBEN["uebrige"], "Endpreis dynamisch inkl. Konzession und MWST (rechts)", "")] if preis else []
+    lg += [(FARBEN["uebrige"], "Endpreis vorläufig – wie heute, bis Primeo publiziert (rechts)" if vorlaeufig
+            else "Endpreis dynamisch inkl. Konzession und MWST (rechts)", "dash" if vorlaeufig else "")] if preis else []
     lg += [(FARBEN["rueck"], "Günstig aus dem Netz laden", "flaeche")] if fenster else []
     legende = "".join(
         f'<span class="lg"><i style="background:{f};{"opacity:.35;" if art == "flaeche" else ""}'

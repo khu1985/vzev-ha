@@ -152,7 +152,7 @@ tatsächlich (durchgezogen) sowie der Ziel-SOC, den der Sensor als Backup-SOC se
 {% for f in fenster %}<tr><td class="l">{{ f.von }}–{{ f.bis }}</td><td>{{ '%.1f'|format(f.preis) }}</td><td>{{ '%.1f'|format(f.fehlt) }}</td></tr>{% endfor %}</table>
 {% if aus_plan %}<p class="muted">Aus der <a href="batterie#steuerung">Batteriesteuerung</a>: nur so lange, wie die Batterie bei der eingestellten
 Ladeleistung braucht, in den günstigsten Viertelstunden, und nur, wenn der Preis nach Wirkungsgrad und Verschleiss später eingespart wird.
-Die App rechnet nach jeder Ablesung neu.</p>
+Die App rechnet nach jeder Ablesung neu.</p>{% if vorlaeufig %}<p class="muted"><b>Vorläufig:</b> Die Preise für diesen Tag sind noch nicht publiziert; bis Primeo sie gegen 18 Uhr liefert, rechnet der Plan mit den heutigen Preisen zur gleichen Uhrzeit.</p>{% endif %}
 {% else %}<p class="muted">Viertelstunden, deren Preis im untersten Viertel zwischen Tiefst- und Höchstpreis liegt und in denen die Solarprognose den üblichen Verbrauch nicht deckt (ohne Ladestand der Batterie keine genauere Planung).</p>{% endif %}
 {% else %}<p>{{ preis_info }}</p>{% endif %}</div>{% endif %}
 <div class="card klapp" id="verbrauchsmodell"><h2>Verbrauchsmodell</h2>
@@ -265,7 +265,19 @@ def verbrauch(db, cfg, tag, heute=None):
     return v if v else ueblicher_verbrauch(db, cfg, heute)
 
 
-def verbrauch_gemessen(db, cfg, d):
+def glaetten(s):
+    """Für die Anzeige: gewichtetes Mittel über drei Viertelstunden (¼, ½, ¼). Gleicht Ablesezeitpunkte und die grobe
+    Auflösung der Zähler (z. B. 0.1 kWh) aus, die sonst ein Zickzack ergeben; die Tagessumme bleibt gleich."""
+    import pandas as pd
+    if s is None or len(s) < 3:
+        return s
+    voll = s.reindex(pd.date_range(s.index.min(), s.index.max(), freq="15min"))
+    g = voll.rolling(3, center=True, min_periods=1, win_type=None).apply(
+        lambda w: (w[0] * .25 + w[1] * .5 + w[2] * .25) if len(w) == 3 and not pd.isna(w).any() else w[~pd.isna(w)].mean(), raw=True)
+    return g[voll.notna()]
+
+
+def verbrauch_gemessen(db, cfg, d, glatt=False):
     """Gemessener Hausverbrauch ohne Ladestation [(minute, kW)] eines Tages – vergleichbar mit der Prognose."""
     z = (cfg.get("homeassistant") or {}).get("zaehler") or {}
     von, bis = datetime.combine(d, datetime.min.time()), datetime.combine(d + timedelta(days=1), datetime.min.time())
@@ -277,6 +289,8 @@ def verbrauch_gemessen(db, cfg, d):
     if not ev.empty:
         haus = (haus - ev.reindex(haus.index).fillna(0)).clip(lower=0)
     haus = haus[haus.index.date == d]
+    if glatt:
+        haus = glaetten(haus)
     return [(t.hour * 60 + t.minute, float(v) * 4) for t, v in haus.items()]
 
 
@@ -479,9 +493,13 @@ def seite():
     sol = ((cfg.get("homeassistant") or {}).get("solis") or {}).get("pv_heute")
     gem = _messreihe(db, sol, datetime.combine(d, datetime.min.time()), datetime.combine(d + timedelta(days=1), datetime.min.time()), True)
     gem = gem[gem.index.date == d] if len(gem) else gem
-    gemessen = [(t.hour * 60 + t.minute, float(v) * 4) for t, v in gem.items()]
+    gemessen = [(t.hour * 60 + t.minute, float(v) * 4) for t, v in glaetten(gem).items()]
     verbrauch = globals()["verbrauch"](db, cfg, d, heute)
     preis = preise_tag(db, cfg, d)
+    vorlaeufig = False
+    if not preis and d == heute + timedelta(days=1):   # wie der Batterieplan: bis ~18 Uhr die heutigen Preise annehmen
+        preis = preise_tag(db, cfg, heute)
+        vorlaeufig = bool(preis)
     # Ladefenster aus dem Batterieplan (nur so lange, wie die Batterie wirklich aus dem Netz lädt); ohne Plan die grobe Regel
     import batterieplan
     bp = batterieplan.berechnen(db, cfg)
@@ -489,9 +507,9 @@ def seite():
     fenster = batterieplan.ladefenster(bp["plan"], d) if aus_plan else ladefenster(pv, verbrauch, preis)
     jetzt = datetime.now()
     jetzt_m = (jetzt.hour * 60 + jetzt.minute) if d == heute else None
-    verbrauch_ist = verbrauch_gemessen(db, cfg, d) if d <= heute else []
+    verbrauch_ist = verbrauch_gemessen(db, cfg, d, glatt=True) if d <= heute else []
     chart = diagramme.prognose_tag(pv, gemessen, verbrauch, preis, [(f["von_m"], f["bis_m"]) for f in fenster],
-                                   jetzt=jetzt_m, verbrauch_ist=verbrauch_ist)
+                                   jetzt=jetzt_m, verbrauch_ist=verbrauch_ist, vorlaeufig=vorlaeufig)
     chart_batt = batterie_diagramm(db, cfg, bp, d, jetzt_m)
     summen = tagessummen(db, heute, heute + timedelta(days=2))
     kpis = []
@@ -508,7 +526,8 @@ def seite():
         preis_info = ("Strompreise für diesen Tag sind noch nicht publiziert (Primeo ab 18 Uhr für den nächsten Tag)."
                       if d > heute else "Für diesen Tag sind keine dynamischen Strompreise gespeichert (Abruf ab dem unter «Tarife» eingestellten Datum).")
     else:
-        preis_info = ("An diesem Tag ist kein Laden aus dem Netz geplant: Sonne und Ladestand reichen, oder der Preisunterschied deckt Wirkungsgrad und Verschleiss nicht."
+        preis_info = ("Strompreise noch nicht publiziert (Primeo gegen 18 Uhr); vorläufig gelten die heutigen Preise – danach rechnet der Plan neu. "
+                      if vorlaeufig else "") + ("An diesem Tag ist kein Laden aus dem Netz geplant: Sonne und Ladestand reichen, oder der Preisunterschied deckt Wirkungsgrad und Verschleiss nicht."
                       if not fenster else "ok")
     import verbrauchsmodell
     try:
@@ -544,7 +563,7 @@ def seite():
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, wtr=wtr, htr=htr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, wtr=wtr, htr=htr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, vorlaeufig=vorlaeufig, aus_plan=aus_plan, vm=vm,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 

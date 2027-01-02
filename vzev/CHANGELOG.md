@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.5
+
+- Prognose: Gemessene PV und gemessener Verbrauch ohne Zickzack – eine spätere Ablesung in derselben Viertelstunde (z. B. nach einem Neustart der App beim Update) überschreibt den Stand vom Beginn der Viertelstunde nicht mehr; sonst bekam eine Viertelstunde fast nichts und die davor das Doppelte (Einbruch um 12 Uhr). Für die Anzeige werden die gemessenen Linien zudem über drei Viertelstunden geglättet (gleicht auch die grobe Zählerauflösung aus); Tagessummen bleiben gleich.
+- Prognose für morgen: Solange Primeo die Preise noch nicht publiziert hat, erscheint der vorläufige Preis (wie heute) gestrichelt – genau der, mit dem der Batterieplan rechnet.
+
 ## 0.27.4
 
 - Verbrauchsmodell: Feld «Sommerbetrieb ab» nur noch für die Heizung; Warmwasser (Name mit «Warm», «Boiler» oder «WW») läuft immer, ein früher gespeicherter Wert wird ignoriert.

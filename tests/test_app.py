@@ -993,3 +993,17 @@ def test_batterie_diagramm():
     # Verbrauch: Prognose gestrichelt, gemessen durchgezogen
     h = diagramme.prognose_tag([(0, 30, 0, 0, 0)], verbrauch=[(0, 1.0)], verbrauch_ist=[(0, 1.2)])
     assert "Verbrauch Prognose (inkl. Wärmepumpen)" in h and "Verbrauch gemessen: 1" in h
+
+
+def test_glaetten_zickzack():
+    import pandas as pd
+    import prognose
+    s = pd.Series([1.0, 1.0, 0.0, 2.0, 1.0, 1.0], index=pd.date_range("2027-01-02 11:00", periods=6, freq="15min"))
+    g = prognose.glaetten(s)
+    assert abs(g.sum() - s.sum()) < 1e-9 and g.max() <= 1.25 and g.min() >= 0.75   # Ablese-Zickzack ausgeglichen
+
+
+def test_preis_vorlaeufig_gestrichelt():
+    import diagramme
+    h = diagramme.prognose_tag([(0, 30, 1, 0.5, 1.5)], preis=[(0, 30.0), (15, 31.0)], vorlaeufig=True)
+    assert "Endpreis vorläufig" in h and 'stroke-dasharray="6 4" opacity="0.8"' in h
