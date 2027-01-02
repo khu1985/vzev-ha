@@ -177,3 +177,13 @@ def test_backup_soc_5_minuten_frueher():
     assert B.backup_soc(plan, 55, R, datetime(2027, 1, 2, 5, 54))[1] == "laden"
     w, m, g = B.backup_soc(plan, 58, R, datetime(2027, 1, 2, 5, 55, 30))
     assert (w, m) == (15, "normal") and "06:00" in g
+
+
+def test_solarueberlauf_auch_wenn_spaeter_die_reserve_erreicht_wird():
+    """Heute sonnig, morgen trüb (Batterie wird morgen leer): heute vor der Sonne trotzdem entladen."""
+    def preis(h):
+        return 31.4 if h < 9 else 32.6 if h < 10 else 40 if h < 16 else 55 if h < 23 else 31.4
+    v = tag(preis, pv_kw=8.0, tage=2)
+    v = v[:96] + [(z, p, 0.4, 0.0) for z, p, _, _ in v[96:]]
+    plan = B.planen(v[36:], 99, dict(R, rueck_rp=10.0))
+    assert all(p["modus"] == "entladen" for p in plan if p["zeit"].day == 2 and 9 <= p["zeit"].hour < 10)

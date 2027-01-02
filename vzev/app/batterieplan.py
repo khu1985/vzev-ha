@@ -177,7 +177,11 @@ def planen(viertel, soc_prozent, r):
         for j in sorted((t for t in range(n) if bedarf[t] - bedient[t] > EPS and preis[t] > grenze), key=lambda t: -preis[t]):
             if weg <= 0.005:
                 break
-            x = min(bedarf[j] - bedient[j], min(verlauf[j:]) - e_min, weg)
+            # Platz nur bis zum nächsten Vollladen durch die Sonne zählen – danach ist der Ladestand wieder derselbe
+            voll = next((t for t in range(j, n) if verlauf[t] >= cap - 0.01 and ueber[t] > EPS), None)
+            if voll is None:
+                continue
+            x = min(bedarf[j] - bedient[j], min(verlauf[j:voll + 1]) - e_min, weg)
             for _ in range(8):
                 if x <= 0.005:
                     break
