@@ -164,3 +164,11 @@ def test_trefferquote_haushalt(tmp_path, monkeypatch):
     assert z["wochenende"] and abs(z["prognose"] - 18) < 0.01
     assert 24 - 4.85 <= z["ist"] <= 24 - 4.7                 # 24 kWh Haus − ~4.8 kWh Heizung
     assert tr["mittel_wochenende"] is not None and tr["mittel_werktag"] is None
+
+
+def test_sommerbetrieb_nicht_fuer_warmwasser():
+    cfg = {"homeassistant": {"waermepumpen": [{"name": "Heizung", "entity": "sensor.hz"}, {"name": "Warmwasser", "entity": "sensor.ww"}],
+                             "wp_sommer_ab": {"sensor.hz": 18, "sensor.ww": 18}}}
+    wps = {w["name"]: w for w in V.einstellungen(cfg)["wps"]}
+    assert wps["Heizung"]["sommer_ab"] == 18.0 and not wps["Heizung"]["warmwasser"]
+    assert wps["Warmwasser"]["warmwasser"] and wps["Warmwasser"]["sommer_ab"] is None

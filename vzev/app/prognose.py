@@ -174,7 +174,7 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 <tr><td class="l">Haushaltsprofil aus</td><td class="l"><input type="date" aria-label="Haushaltsprofil von" name="haushalt_von" value="{{ vm.e.haushalt_von or '' }}"> bis
 <input type="date" aria-label="Haushaltsprofil bis" name="haushalt_bis" value="{{ vm.e.haushalt_bis or '' }}">
 <span class="muted">ein typischer Zeitraum ohne Ferien; leer = letzte 4 Wochen</span></td></tr>
-{% for w in vm.e.wps %}<tr><td class="l">{{ w.name }}: Sommerbetrieb ab</td><td class="l"><input aria-label="Sommerbetrieb {{ w.name }}" name="sommer_{{ w.entity }}" value="{{ '%g'|format(w.sommer_ab) if w.sommer_ab is not none else '' }}" style="width:70px"> °C Tagesmittel
+{% for w in vm.e.wps if not w.warmwasser %}<tr><td class="l">{{ w.name }}: Sommerbetrieb ab</td><td class="l"><input aria-label="Sommerbetrieb {{ w.name }}" name="sommer_{{ w.entity }}" value="{{ '%g'|format(w.sommer_ab) if w.sommer_ab is not none else '' }}" style="width:70px"> °C Tagesmittel
 <span class="muted">darüber schaltet sie ab (0 kWh); leer = läuft immer</span></td></tr>{% endfor %}
 </table><p><button class="primary">Speichern</button></p></form></div>
 <div class="card"><h2>Trefferquote (Prognose vom Vortag)</h2>
@@ -443,6 +443,8 @@ def seite():
             ha[k] = v or None
         sommer = {}
         for w in verbrauchsmodell_einstellungen(cfg)["wps"]:
+            if w["warmwasser"]:
+                continue
             v = (request.form.get("sommer_" + w["entity"]) or "").strip().replace(",", ".")
             if v:
                 try:

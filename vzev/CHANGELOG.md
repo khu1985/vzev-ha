@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.4
+
+- Verbrauchsmodell: Feld «Sommerbetrieb ab» nur noch für die Heizung; Warmwasser (Name mit «Warm», «Boiler» oder «WW») läuft immer, ein früher gespeicherter Wert wird ignoriert.
+
 ## 0.27.3
 
 - Diagramm «Batterie»: kW-Achse bis ±5 kW; grössere Balken mit Doppelstrich unterbrochen und mit dem tatsächlichen Wert beschriftet.

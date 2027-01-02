@@ -39,9 +39,16 @@ def _zahl(v):
 
 def einstellungen(cfg):
     ha = cfg.get("homeassistant") or {}
+    import re
     sommer = ha.get("wp_sommer_ab") or {}
-    wps = [dict(name=w.get("name") or w["entity"], entity=w["entity"], sommer_ab=_zahl(sommer.get(w["entity"])))
-           for w in ha.get("waermepumpen") or [] if isinstance(w, dict) and w.get("entity")]
+    wps = []
+    for w in ha.get("waermepumpen") or []:
+        if not (isinstance(w, dict) and w.get("entity")):
+            continue
+        name = w.get("name") or w["entity"]
+        warmwasser = bool(re.search(r"warm|boiler|\bww\b", name, re.I))   # Warmwasser läuft auch im Sommer
+        wps.append(dict(name=name, entity=w["entity"], warmwasser=warmwasser,
+                        sommer_ab=None if warmwasser else _zahl(sommer.get(w["entity"]))))
     hp = ha.get("haushalt_profil") or {}
     return dict(aussen=ha.get("aussentemperatur"), wetter=ha.get("wetterprognose"), wps=wps,
                 haushalt_von=_datum(hp.get("von")), haushalt_bis=_datum(hp.get("bis")))
