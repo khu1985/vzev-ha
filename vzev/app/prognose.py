@@ -504,7 +504,7 @@ def seite():
              "kalibrieren": bool(request.form.get("kalibrieren"))}
         seiten.abschnitt_speichern("pv_anlage", a)
         try:
-            pvmodell.abrufen(S.collector, S.config())
+            pvmodell.abrufen(S.collector, dict(S.config(), pv_anlage=a))   # gleich mit den neuen Werten
         except Exception as e:  # noqa: BLE001
             S.log.debug("Eigene PV-Prognose: %s", e)
         S.log.info("PV-Anlage geändert")

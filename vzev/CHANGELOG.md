@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.1
+
+- PV-Anlage: Nach dem Speichern ruft die App die eigene Prognose sicher mit den neuen Werten ab; Hinweis «noch keine Dachflächen gespeichert» statt «keine Dachflächen eingetragen».
+
 ## 0.28.0
 
 - Eigene PV-Prognose: Dachflächen mit kWp, Neigung und Ausrichtung eintragen (Karte «PV-Anlage und eigenes Modell» auf der Seite «Prognose»). Die App holt stündlich die Einstrahlungsvorhersage von Open-Meteo für jede Fläche (Viertelstunden, Standort aus Home Assistant) und rechnet daraus die Leistung – mit Verlusten, Temperatur und Grenze des Wechselrichters. Im Diagramm gepunktet neben Solcast.

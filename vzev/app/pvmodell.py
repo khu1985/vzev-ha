@@ -91,7 +91,7 @@ def abrufen(collector, cfg, jetzt=None):
     """Prognose holen und speichern (wie Solcast: neueste Prognose und Prognose vom Vortag)."""
     e = einstellungen(cfg)
     if not e["flaechen"]:
-        _STATUS.update(status="keine Dachflächen eingetragen", fehler=None)
+        _STATUS.update(status="noch keine Dachflächen gespeichert", fehler=None)
         return 0
     jetzt = jetzt or datetime.now()
     try:
