@@ -349,6 +349,8 @@ Auf der Seite «Prognose» zeigt das Diagramm «Batterie» unter der PV-Prognose
 
 Der Ziel-SOC wechselt jeweils 5 Minuten vor einem neuen Abschnitt (Trägheit des Wechselrichters). Würde die Sonne die Batterie später ohnehin über voll laden, wird davor entladen, solange der Preis über Rücklieferpreis ÷ Wirkungsgrad + Verschleiss liegt.
 
+Vor 18 Uhr sind die Preise für morgen noch nicht publiziert. Bis dahin rechnet der Plan für morgen mit den heutigen Preisen zur gleichen Uhrzeit (in der Tabelle mit * markiert) und aktualisiert sich, sobald Primeo liefert.
+
 ## Verbrauchsprognose mit Aussentemperatur
 
 Wärmepumpen brauchen an kalten Tagen ein Vielfaches – ein Durchschnitt der letzten Wochen reagiert zu langsam. Der

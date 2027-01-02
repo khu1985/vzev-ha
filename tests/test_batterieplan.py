@@ -187,3 +187,21 @@ def test_solarueberlauf_auch_wenn_spaeter_die_reserve_erreicht_wird():
     v = v[:96] + [(z, p, 0.4, 0.0) for z, p, _, _ in v[96:]]
     plan = B.planen(v[36:], 99, dict(R, rueck_rp=10.0))
     assert all(p["modus"] == "entladen" for p in plan if p["zeit"].day == 2 and 9 <= p["zeit"].hour < 10)
+
+
+def test_morgen_mit_heutigen_preisen_annehmen(monkeypatch):
+    import prognose as pg
+    heute = datetime(2027, 1, 2, 9, 7)
+    preise = {heute.date(): [(m, 30.0 + m / 100) for m in range(0, 1440, 15)]}
+    monkeypatch.setattr(pg, "preise_tag", lambda db, cfg, d: preise.get(d, []))
+    monkeypatch.setattr(pg, "verbrauch", lambda db, cfg, d, h=None: [(m, 1.0) for m in range(0, 1440, 15)])
+    monkeypatch.setattr(pg, "tag", lambda db, d: [])
+    annahme = []
+    v = B.viertelstunden(None, {}, heute, annahme)
+    assert annahme == [heute.date() + timedelta(days=1)]
+    assert v[0][0] == datetime(2027, 1, 2, 9, 0) and v[-1][0] == datetime(2027, 1, 3, 23, 45)
+    assert v[-1][1] == preise[heute.date()][-1][1]            # gleiche Uhrzeit, gleicher Preis
+    preise[heute.date() + timedelta(days=1)] = [(m, 20.0) for m in range(0, 1440, 15)]   # ab 18 Uhr publiziert
+    annahme = []
+    v = B.viertelstunden(None, {}, heute, annahme)
+    assert annahme == [] and v[-1][1] == 20.0

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.2
+
+- Batteriesteuerung: Sind die Preise für morgen noch nicht publiziert, plant die App bis Ende morgen mit den heutigen Preisen zur gleichen Uhrzeit und aktualisiert den Plan, sobald Primeo die echten Preise gegen 18 Uhr liefert. So bricht der Plan nicht mehr um Mitternacht ab und bewertet den Rest in der Batterie richtig. Angenommene Abschnitte sind in der Tabelle mit * markiert.
+- Der Solarüberlauf wird nur bis zum nächsten Vollladen durch die Sonne geprüft – so greift «vor der Sonne entladen» auch, wenn die Batterie an einem trüben Folgetag leer wird.
+
 ## 0.25.1
 
 - Batteriesteuerung: Der Ziel-SOC (Backup) wechselt 5 Minuten vor jedem neuen Abschnitt; der Sensor wird dafür zusätzlich um :10, :25, :40 und :55 geschrieben. So stellt der träge Wechselrichter rechtzeitig um und bezieht im teuren Fenster keinen Netzstrom mehr.

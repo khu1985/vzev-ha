@@ -268,15 +268,24 @@ def _backup_soc(plan, soc_prozent, r):
     return reserve, "normal", "Eigenverbrauch"
 
 
-def viertelstunden(db, cfg, jetzt=None):
-    """Viertelstunden ab jetzt bis zum Ende der bekannten Preise (heute und, sobald publiziert, morgen)."""
+def viertelstunden(db, cfg, jetzt=None, annahme=None):
+    """Viertelstunden ab jetzt bis Ende morgen. Sind die Preise für morgen noch nicht publiziert (Primeo gegen 18 Uhr),
+    gelten bis dahin die heutigen Preise zur gleichen Uhrzeit – so plant die App den Übergang in den nächsten Tag
+    mit, statt um Mitternacht abzubrechen. Der angenommene Tag kommt in die Liste annahme."""
     import prognose as pg
     jetzt = jetzt or datetime.now()
     heute = jetzt.date()
     start = jetzt.replace(minute=jetzt.minute // 15 * 15, second=0, microsecond=0)
     out = []
+    preise_heute = None
     for tag in (heute, heute + timedelta(days=1)):
         preise = pg.preise_tag(db, cfg, tag)
+        if tag == heute:
+            preise_heute = preise
+        elif not preise and preise_heute and len(preise_heute) >= 90:
+            preise = preise_heute
+            if annahme is not None:
+                annahme.append(tag)
         if not preise:
             break
         verbrauch = dict(pg.verbrauch(db, cfg, tag, heute))   # pro Tag: kalte Tage brauchen mehr (Wärmepumpen)
@@ -333,10 +342,14 @@ def berechnen(db, cfg, jetzt=None):
     """Plan und Empfehlung: dict(plan, soc, backup_soc, modus, grund, regeln)."""
     r = regeln(cfg)
     soc = aktueller_soc(db, cfg)
-    viertel = viertelstunden(db, cfg, jetzt) if soc is not None else []
+    annahme = []
+    viertel = viertelstunden(db, cfg, jetzt, annahme) if soc is not None else []
     plan = planen(viertel, soc, r) if soc is not None else []
+    for p in plan:
+        p["annahme"] = p["zeit"].date() in annahme
     wert, modus, grund = backup_soc(plan, soc, r, jetzt)
-    return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r, bilanz=bilanz(viertel, plan, soc, r))
+    return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r, bilanz=bilanz(viertel, plan, soc, r),
+                annahme=annahme[0] if annahme else None)
 
 
 def bilanz(viertel, plan, soc, r):
@@ -390,11 +403,11 @@ def abschnitte(plan):
     """Plan zu zusammenhängenden Abschnitten gleichen Modus: [dict(von, bis, modus, preis_min, preis_max, netz_kwh, soc_bis)]."""
     out = []
     for p in plan:
-        if out and out[-1]["modus"] == p["modus"] and out[-1]["bis"] == p["zeit"]:
+        if out and out[-1]["modus"] == p["modus"] and out[-1]["bis"] == p["zeit"] and out[-1]["annahme"] == p.get("annahme", False):
             a = out[-1]
             a.update(bis=p["zeit"] + timedelta(minutes=15), preis_min=min(a["preis_min"], p["preis"]),
                      preis_max=max(a["preis_max"], p["preis"]), netz_kwh=a["netz_kwh"] + p["netz_kwh"], soc_bis=p["soc"])
         else:
             out.append(dict(von=p["zeit"], bis=p["zeit"] + timedelta(minutes=15), modus=p["modus"], preis_min=p["preis"],
-                            preis_max=p["preis"], netz_kwh=p["netz_kwh"], soc_bis=p["soc"]))
+                            preis_max=p["preis"], netz_kwh=p["netz_kwh"], soc_bis=p["soc"], annahme=p.get("annahme", False)))
     return out

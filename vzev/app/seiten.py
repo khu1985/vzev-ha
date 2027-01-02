@@ -719,7 +719,7 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
   <div class="s">{% if ist is none %}{{ bp.regeln.backup_soc_entity }} nicht abrufbar{% elif ist|round|int == bp.backup_soc %}stimmt mit der Empfehlung überein{% else %}weicht ab – läuft die Automation?{% endif %}</div></div>
  <div class="kpi"><div class="t">Ladestand</div><div class="v">{{ '%.0f'|format(bp.soc) }} %</div><div class="s">{{ '%.1f'|format(bp.soc / 100 * bp.regeln.kapazitaet_kwh) }} von {{ bp.regeln.kapazitaet_kwh|round(1) }} kWh</div></div>
 </div>
-{% if bp.bilanz %}{% set b = bp.bilanz %}<table style="margin-bottom:14px"><tr><th class="l" colspan="2">Bilanz bis {{ b.bis.strftime('%d.%m. %H:%M') }} ({{ b.viertel }} Viertelstunden mit Preis)</th></tr>
+{% if bp.bilanz %}{% set b = bp.bilanz %}<table style="margin-bottom:14px"><tr><th class="l" colspan="2">Bilanz bis {{ b.bis.strftime('%d.%m. %H:%M') }} ({{ b.viertel }} Viertelstunden mit Preis{{ ', ab ' ~ bp.annahme.strftime('%d.%m.') ~ ' angenommen wie heute' if bp.annahme }})</th></tr>
 <tr><td class="l">Fehlbedarf (Verbrauch, den die Sonne nicht deckt)</td><td>{{ '%.1f'|format(b.fehlbedarf) }} kWh</td></tr>
 <tr><td class="l">davon teurer als {{ '%.1f'|format(b.schwelle) }} Rp. (lohnt sich aus der Batterie)</td><td>{{ '%.1f'|format(b.teuer) }} kWh</td></tr>
 <tr><td class="l">Solarüberschuss</td><td>{{ '%.1f'|format(b.ueberschuss) }} kWh</td></tr>
@@ -730,8 +730,9 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
 {% for a in ab %}<tr><td class="l">{{ a.von.strftime('%a %H:%M')|replace('Mon','Mo')|replace('Tue','Di')|replace('Wed','Mi')|replace('Thu','Do')|replace('Fri','Fr')|replace('Sat','Sa')|replace('Sun','So') }}–{{ a.bis.strftime('%H:%M') }}</td>
 <td class="l">{{ {'laden': 'aus dem Netz laden', 'halten': 'halten (Netz günstiger)', 'entladen': 'entladen', 'normal': 'normal (Sonne)'}[a.modus] }}</td>
 <td>{{ a.ziel }} %</td>
-<td>{{ '%.1f'|format(a.preis_min) }}{% if a.preis_max - a.preis_min > 0.05 %}–{{ '%.1f'|format(a.preis_max) }}{% endif %}</td>
+<td>{{ '%.1f'|format(a.preis_min) }}{% if a.preis_max - a.preis_min > 0.05 %}–{{ '%.1f'|format(a.preis_max) }}{% endif %}{{ '*' if a.annahme }}</td>
 <td>{{ '%.1f'|format(a.netz_kwh) if a.netz_kwh > 0.05 else '' }}</td><td>{{ '%.0f'|format(a.soc_bis) }} %</td></tr>{% endfor %}</table></div>
+{% if bp.annahme %}<p class="muted">* Preise für {{ bp.annahme.strftime('%d.%m.') }} noch nicht publiziert: bis Primeo sie gegen 18 Uhr liefert, rechnet der Plan mit den heutigen Preisen zur gleichen Uhrzeit und aktualisiert sich danach von selbst.</p>{% endif %}
 {% else %}<p class="muted">Noch kein Plan: dafür braucht es dynamische Preise, PV-Prognose und den üblichen Verbrauch.</p>{% endif %}{% endif %}
 <p class="muted">Die App schreibt den empfohlenen Wert als <code>sensor.{{ praefix }}_batterie_backup_soc</code>. Eine Automation setzt damit den Backup-SOC
 des Wechselrichters (Modus «Backup/Reserve»): <b>laden</b> = Ladeziel, der Wechselrichter lädt aus dem Netz; <b>halten</b> = aktueller Ladestand,
