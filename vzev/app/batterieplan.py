@@ -234,7 +234,7 @@ def planen(viertel, soc_prozent, r):
     return out
 
 
-VORLAUF_MIN = 5   # Backup-SOC so viele Minuten vor einem neuen Abschnitt umstellen (Trägheit des Wechselrichters)
+VORLAUF_MIN = 1   # Backup-SOC so viele Minuten vor einem neuen Abschnitt umstellen (Trägheit des Wechselrichters)
 
 
 def backup_soc(plan, soc_prozent, r, jetzt=None):

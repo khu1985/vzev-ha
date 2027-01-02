@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.3
+
+- Batteriesteuerung: Der Ziel-SOC (Backup) wechselt neu 1 Minute statt 5 Minuten vor einem neuen Abschnitt; der Sensor wird dafür um :14, :29, :44 und :59 geschrieben.
+
 ## 0.25.2
 
 - Batteriesteuerung: Sind die Preise für morgen noch nicht publiziert, plant die App bis Ende morgen mit den heutigen Preisen zur gleichen Uhrzeit und aktualisiert den Plan, sobald Primeo die echten Preise gegen 18 Uhr liefert. So bricht der Plan nicht mehr um Mitternacht ab und bewertet den Rest in der Batterie richtig. Angenommene Abschnitte sind in der Tabelle mit * markiert.

@@ -739,7 +739,7 @@ des Wechselrichters (Modus «Backup/Reserve»): <b>laden</b> = Ladeziel, der Wec
 das Haus nimmt Netzstrom; sonst die Reserve. Aus dem Netz geladen wird nur, wenn Ladepreis ÷ Wirkungsgrad + Verschleiss unter dem Preis liegt,
 zu dem die Batterie später entlädt; entladen nur, wenn der Preis über dem günstigsten Ladepreis ÷ Wirkungsgrad + Verschleiss liegt –
 oder wenn die Sonne die Batterie später ohnehin über voll laden würde (dann kostet Entladen nur die entgangene Rücklieferung).
-Der Ziel-SOC wechselt jeweils 5 Minuten vor einem neuen Abschnitt, damit der träge Wechselrichter rechtzeitig umstellt.
+Der Ziel-SOC wechselt jeweils 1 Minute vor einem neuen Abschnitt, damit der träge Wechselrichter rechtzeitig umstellt.
 Grundlage sind Prognosen – weicht die Sonne ab, rechnet die App nach jeder Ablesung neu.</p></div>
 """
 

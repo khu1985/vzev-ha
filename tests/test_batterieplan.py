@@ -106,9 +106,9 @@ def test_bei_gleichem_preis_frueh_laden():
 def test_sensoren_zur_viertelstunde():
     from datetime import datetime
     import sensoren
-    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 5, 52, 0)) == 3 * 60       # 5 min vor 06:00 (Backup-SOC)
-    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 0, 30)) == 9 * 60 + 30   # 06:10
-    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 11, 0)) == 4 * 60 + 40
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 5, 52, 0)) == 7 * 60       # 1 min vor 06:00 (Backup-SOC)
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 0, 30)) == 13 * 60 + 30   # 06:14
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 14, 30)) == 30 + 40
 
 
 def test_sicher_auffuellen_bis_die_sonne_voll_macht():
@@ -171,11 +171,11 @@ def test_vor_der_sonne_entladen_statt_halten():
     assert all(p["modus"] == "halten" for p in plan if 9 <= p["zeit"].hour < 10)
 
 
-def test_backup_soc_5_minuten_frueher():
+def test_backup_soc_1_minute_frueher():
     t0 = datetime(2027, 1, 2, 5, 45)
     plan = [dict(zeit=t0, preis=30, modus="laden", netz_kwh=1, soc=60), dict(zeit=t0 + timedelta(minutes=15), preis=45, modus="normal", netz_kwh=0, soc=60)]
-    assert B.backup_soc(plan, 55, R, datetime(2027, 1, 2, 5, 54))[1] == "laden"
-    w, m, g = B.backup_soc(plan, 58, R, datetime(2027, 1, 2, 5, 55, 30))
+    assert B.backup_soc(plan, 55, R, datetime(2027, 1, 2, 5, 58, 30))[1] == "laden"
+    w, m, g = B.backup_soc(plan, 58, R, datetime(2027, 1, 2, 5, 59, 5))
     assert (w, m) == (15, "normal") and "06:00" in g
 
 

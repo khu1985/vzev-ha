@@ -347,7 +347,7 @@ vZEV-Preis (zuerst geladen, zuerst verbraucht); das Laden aus dem Netz bezahlt d
 
 Auf der Seite «Prognose» zeigt das Diagramm «Batterie» unter der PV-Prognose den Plan des gewählten Tages: Balken für Laden (grün aus PV, blau aus dem Netz) und Entladen (rot), den geplanten (gestrichelt) und gemessenen (durchgezogen) Ladestand und den Ziel-SOC als Treppe. Im oberen Diagramm ist der Verbrauch analog gestrichelt (Prognose) und durchgezogen (gemessen).
 
-Der Ziel-SOC wechselt jeweils 5 Minuten vor einem neuen Abschnitt (Trägheit des Wechselrichters). Würde die Sonne die Batterie später ohnehin über voll laden, wird davor entladen, solange der Preis über Rücklieferpreis ÷ Wirkungsgrad + Verschleiss liegt.
+Der Ziel-SOC wechselt jeweils 1 Minute vor einem neuen Abschnitt (Trägheit des Wechselrichters). Würde die Sonne die Batterie später ohnehin über voll laden, wird davor entladen, solange der Preis über Rücklieferpreis ÷ Wirkungsgrad + Verschleiss liegt.
 
 Vor 18 Uhr sind die Preise für morgen noch nicht publiziert. Bis dahin rechnet der Plan für morgen mit den heutigen Preisen zur gleichen Uhrzeit (in der Tabelle mit * markiert) und aktualisiert sich, sobald Primeo liefert.
 
