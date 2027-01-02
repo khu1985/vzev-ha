@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.1
+
+- Batteriesteuerung: Der Ziel-SOC (Backup) wechselt 5 Minuten vor jedem neuen Abschnitt; der Sensor wird dafür zusätzlich um :10, :25, :40 und :55 geschrieben. So stellt der träge Wechselrichter rechtzeitig um und bezieht im teuren Fenster keinen Netzstrom mehr.
+- Batteriesteuerung: Würde die Sonne die Batterie später ohnehin über voll laden, entlädt der Plan davor, auch bei Preisen unter der Schwelle – das kostet nur die entgangene Rücklieferung (Rücklieferpreis ÷ Wirkungsgrad + Verschleiss). Bisher hielt er z. B. morgens bei 99 % und bezog Netzstrom zu 32.6 Rp.
+
 ## 0.25.0
 
 - Prognose: Der vorhergesagte Gesamtverbrauch (inkl. Wärmepumpen, ohne Ladestation) ist gestrichelt, der gemessene Verbrauch durchgezogen – so sieht man im Lauf des Tages, wie gut die Prognose trifft.

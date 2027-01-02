@@ -28,7 +28,22 @@ def regeln(cfg):
     import core
     r = {**STANDARD, **((cfg.get("batterie") or {}).get("steuerung_regeln") or {})}
     r["wirkungsgrad"] = float(core.speicher_regeln(cfg).get("speicher_wirkungsgrad", 0.9))
+    r["rueck_rp"] = rueckliefer_rp(cfg)
     return r
+
+
+def rueckliefer_rp(cfg, tag=None):
+    """Aktueller Rücklieferpreis in Rp./kWh (Wert von Solarstrom, der nicht mehr in die Batterie passt)."""
+    tag = tag or date.today()
+    best = None
+    for e in ((cfg.get("tarife") or {}).get("ruecklieferung") or []):
+        try:
+            ab = e["ab"] if isinstance(e["ab"], date) else date.fromisoformat(str(e["ab"])[:10])
+            if ab <= tag and (best is None or ab >= best[0]):
+                best = (ab, float(e["chf"]) * 100)
+        except (KeyError, TypeError, ValueError):
+            continue
+    return best[1] if best else 10.0
 
 
 def _ueberlauf(e0, r, netz, ueberschuss, bedient):
@@ -153,6 +168,27 @@ def planen(viertel, soc_prozent, r):
             bedient[j] -= menge
         else:
             verlauf = neu
+    # Solarüberlauf nutzen: würde die Sonne die Batterie später ohnehin über voll laden, kostet Entladen davor nichts
+    # ausser der entgangenen Rücklieferung – die Sonne füllt die Lücke wieder. Auch unter der Schwelle, sobald der
+    # Preis über «Rücklieferpreis ÷ Wirkungsgrad + Verschleiss» liegt; der spätere Ladestand bleibt gleich.
+    weg = _ueberlauf(e0, r, netz, ueber, bedient)
+    if weg > 0.005:
+        grenze = float(r.get("rueck_rp", 10.0)) / eta + verschleiss
+        for j in sorted((t for t in range(n) if bedarf[t] - bedient[t] > EPS and preis[t] > grenze), key=lambda t: -preis[t]):
+            if weg <= 0.005:
+                break
+            x = min(bedarf[j] - bedient[j], min(verlauf[j:]) - e_min, weg)
+            for _ in range(8):
+                if x <= 0.005:
+                    break
+                bedient[j] += x
+                neu = _simulieren(e0, r, netz, ueber, bedient)
+                w2 = _ueberlauf(e0, r, netz, ueber, bedient) if neu is not None else None
+                if neu is not None and w2 <= weg - x + 0.01:
+                    verlauf, weg = neu, w2
+                    break
+                bedient[j] -= x
+                x /= 2
     # Sicher: in den günstigen Phasen zusätzlich so weit laden, dass die Sonne die Batterie gerade noch füllt – der Rest
     # bleibt als Puffer, falls mehr verbraucht wird oder weniger Sonne kommt als prognostiziert. Nur wo sich Laden lohnt
     # (Ladepreis ÷ Wirkungsgrad + Verschleiss unter einem späteren Preis mit Fehlbedarf) und ohne Solarstrom zu verdrängen.
@@ -194,8 +230,23 @@ def planen(viertel, soc_prozent, r):
     return out
 
 
-def backup_soc(plan, soc_prozent, r):
-    """Empfohlener Backup-SOC für die aktuelle Viertelstunde und der Grund."""
+VORLAUF_MIN = 5   # Backup-SOC so viele Minuten vor einem neuen Abschnitt umstellen (Trägheit des Wechselrichters)
+
+
+def backup_soc(plan, soc_prozent, r, jetzt=None):
+    """Empfohlener Backup-SOC und Grund. In den letzten VORLAUF_MIN Minuten einer Viertelstunde, nach der ein anderer
+    Abschnitt beginnt, schon der Wert des nächsten Abschnitts – der Wechselrichter braucht Zeit, bis er umstellt, und soll
+    nicht im teuren Fenster noch laden oder aus dem Netz ziehen."""
+    jetzt = jetzt or datetime.now()
+    if (plan and len(plan) > 1 and soc_prozent is not None and plan[1]["modus"] != plan[0]["modus"]
+            and jetzt >= plan[1]["zeit"] - timedelta(minutes=VORLAUF_MIN)):
+        wert, modus, grund = _backup_soc(plan[1:], soc_prozent, r)
+        return wert, modus, f"ab {plan[1]['zeit']:%H:%M} ({VORLAUF_MIN} min früher gesetzt): {grund}"
+    return _backup_soc(plan, soc_prozent, r)
+
+
+def _backup_soc(plan, soc_prozent, r):
+    """Empfohlener Backup-SOC für die erste Viertelstunde des Plans und der Grund."""
     reserve = int(r["reserve_prozent"])
     if not plan or soc_prozent is None:
         return reserve, "normal", "kein Plan (Preise, Prognose oder Ladestand fehlen)"
@@ -280,7 +331,7 @@ def berechnen(db, cfg, jetzt=None):
     soc = aktueller_soc(db, cfg)
     viertel = viertelstunden(db, cfg, jetzt) if soc is not None else []
     plan = planen(viertel, soc, r) if soc is not None else []
-    wert, modus, grund = backup_soc(plan, soc, r)
+    wert, modus, grund = backup_soc(plan, soc, r, jetzt)
     return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r, bilanz=bilanz(viertel, plan, soc, r))
 
 

@@ -347,6 +347,8 @@ vZEV-Preis (zuerst geladen, zuerst verbraucht); das Laden aus dem Netz bezahlt d
 
 Auf der Seite «Prognose» zeigt das Diagramm «Batterie» unter der PV-Prognose den Plan des gewählten Tages: Balken für Laden (grün aus PV, blau aus dem Netz) und Entladen (rot), den geplanten (gestrichelt) und gemessenen (durchgezogen) Ladestand und den Ziel-SOC als Treppe. Im oberen Diagramm ist der Verbrauch analog gestrichelt (Prognose) und durchgezogen (gemessen).
 
+Der Ziel-SOC wechselt jeweils 5 Minuten vor einem neuen Abschnitt (Trägheit des Wechselrichters). Würde die Sonne die Batterie später ohnehin über voll laden, wird davor entladen, solange der Preis über Rücklieferpreis ÷ Wirkungsgrad + Verschleiss liegt.
+
 ## Verbrauchsprognose mit Aussentemperatur
 
 Wärmepumpen brauchen an kalten Tagen ein Vielfaches – ein Durchschnitt der letzten Wochen reagiert zu langsam. Der

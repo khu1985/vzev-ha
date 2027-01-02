@@ -106,8 +106,9 @@ def test_bei_gleichem_preis_frueh_laden():
 def test_sensoren_zur_viertelstunde():
     from datetime import datetime
     import sensoren
-    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 5, 52, 0)) == 8 * 60 + 40
-    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 0, 30)) == 14 * 60 + 30 + 40
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 5, 52, 0)) == 3 * 60       # 5 min vor 06:00 (Backup-SOC)
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 0, 30)) == 9 * 60 + 30   # 06:10
+    assert sensoren.bis_zur_naechsten_viertelstunde(datetime(2027, 1, 2, 6, 11, 0)) == 4 * 60 + 40
 
 
 def test_sicher_auffuellen_bis_die_sonne_voll_macht():
@@ -152,3 +153,27 @@ def test_nach_mitternacht_nicht_billig_entladen():
     frueh = [p for p in plan if p["zeit"].hour < 7]
     assert all(p["modus"] == "halten" for p in frueh)
     assert plan[-1]["soc"] > 20    # Rest bleibt für morgen
+
+
+def test_vor_der_sonne_entladen_statt_halten():
+    """Batterie fast voll, die Sonne füllt sie später sowieso: morgens entladen, auch wenn der Preis unter der Schwelle ist
+    (Fall vom 2.1.2027: 09:00 «halten» bei 32.6 Rp. mit 99 %)."""
+    def preis(h):
+        return 31.4 if h < 9 else 32.6 if h < 10 else 40 if h < 16 else 55 if h < 23 else 31.4
+    v = tag(preis, pv_kw=8.0, tage=1)
+    r = dict(R, rueck_rp=10.0)
+    plan = B.planen(v, 99, r)
+    morgens = [p for p in plan if 9 <= p["zeit"].hour < 10]
+    assert all(p["modus"] == "entladen" for p in morgens), [(p["zeit"], p["modus"]) for p in morgens]
+    assert max(p["soc"] for p in plan if 10 <= p["zeit"].hour < 14) > 99.5   # die Sonne macht trotzdem voll
+    # ohne späteren Solarüberlauf bleibt es beim Halten
+    plan = B.planen(tag(preis, pv_kw=0.0, tage=1), 99, r)
+    assert all(p["modus"] == "halten" for p in plan if 9 <= p["zeit"].hour < 10)
+
+
+def test_backup_soc_5_minuten_frueher():
+    t0 = datetime(2027, 1, 2, 5, 45)
+    plan = [dict(zeit=t0, preis=30, modus="laden", netz_kwh=1, soc=60), dict(zeit=t0 + timedelta(minutes=15), preis=45, modus="normal", netz_kwh=0, soc=60)]
+    assert B.backup_soc(plan, 55, R, datetime(2027, 1, 2, 5, 54))[1] == "laden"
+    w, m, g = B.backup_soc(plan, 58, R, datetime(2027, 1, 2, 5, 55, 30))
+    assert (w, m) == (15, "normal") and "06:00" in g

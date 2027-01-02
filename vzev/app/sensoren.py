@@ -280,11 +280,15 @@ def aktualisieren():
     _ausloeser.set()
 
 
-def bis_zur_naechsten_viertelstunde(jetzt=None, nach_s=40):
-    """Sekunden bis kurz nach der nächsten Viertelstunde (nach der Ablesung des Datensammlers um :00:05)."""
+def bis_zur_naechsten_viertelstunde(jetzt=None, nach_s=40, vorlauf_min=None):
+    """Sekunden bis zum nächsten Schreibtermin: kurz nach der Viertelstunde (nach der Ablesung des Datensammlers um
+    :00:05) und – für den Backup-SOC – vorlauf_min Minuten davor."""
+    import batterieplan
+    vorlauf_min = batterieplan.VORLAUF_MIN if vorlauf_min is None else vorlauf_min
     jetzt = jetzt or datetime.now()
     naechste = jetzt.replace(second=0, microsecond=0) + timedelta(minutes=15 - jetzt.minute % 15)
-    return max(5.0, (naechste - jetzt).total_seconds() + nach_s)
+    termine = [naechste - timedelta(minutes=vorlauf_min), naechste + timedelta(seconds=nach_s)] if vorlauf_min else [naechste + timedelta(seconds=nach_s)]
+    return max(5.0, min((t - jetzt).total_seconds() for t in termine if (t - jetzt).total_seconds() > 5))
 
 
 def hintergrund(intervall=900):

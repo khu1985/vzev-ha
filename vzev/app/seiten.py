@@ -736,7 +736,9 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
 <p class="muted">Die App schreibt den empfohlenen Wert als <code>sensor.{{ praefix }}_batterie_backup_soc</code>. Eine Automation setzt damit den Backup-SOC
 des Wechselrichters (Modus «Backup/Reserve»): <b>laden</b> = Ladeziel, der Wechselrichter lädt aus dem Netz; <b>halten</b> = aktueller Ladestand,
 das Haus nimmt Netzstrom; sonst die Reserve. Aus dem Netz geladen wird nur, wenn Ladepreis ÷ Wirkungsgrad + Verschleiss unter dem Preis liegt,
-zu dem die Batterie später entlädt; entladen nur, wenn der Preis über dem günstigsten Ladepreis ÷ Wirkungsgrad + Verschleiss liegt.
+zu dem die Batterie später entlädt; entladen nur, wenn der Preis über dem günstigsten Ladepreis ÷ Wirkungsgrad + Verschleiss liegt –
+oder wenn die Sonne die Batterie später ohnehin über voll laden würde (dann kostet Entladen nur die entgangene Rücklieferung).
+Der Ziel-SOC wechselt jeweils 5 Minuten vor einem neuen Abschnitt, damit der träge Wechselrichter rechtzeitig umstellt.
 Grundlage sind Prognosen – weicht die Sonne ab, rechnet die App nach jeder Ablesung neu.</p></div>
 """
 
