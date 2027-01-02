@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0
+
+- Batterie: Neue Karte «Was bringt die Steuerung?» – Wasserfall in Franken für gestern und heute (ohne Steuerung → Netzladung → Netzbezug Haus → Verschleiss → Restwert Batterie → mit Steuerung) und eine Tabelle mit der Ersparnis der letzten 14 Tage. Verglichen wird mit normalem Eigenverbrauch bei gleichem Verbrauch, gleicher PV und gleichem Ladestand um Mitternacht, aus den Tageszählern des Wechselrichters und den dynamischen Endpreisen.
+
 ## 0.26.1
 
 - Verbrauchsmodell: Sommerbetrieb je Wärmepumpe einstellbar («… Sommerbetrieb ab … °C»). Liegt das Tagesmittel darüber, rechnet das Modell mit 0 kWh, und diese Tage zählen beim Lernen der Geraden nicht mit. Leer = läuft immer (z. B. Warmwasser).

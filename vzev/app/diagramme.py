@@ -412,3 +412,48 @@ def streu_temperatur(punkte, kurve, hoehe=240, farbe=None):
     t.append("</svg>")
     return (f'<div class="legende"><span class="lg"><i style="background:{farbe}"></i>gemessener Tag</span>'
             f'<span class="lg"><i style="background:#16201C"></i>Modell (Gerade)</span></div><div class="scroll">{"".join(t)}</div>')
+
+
+def wasserfall(schritte, einheit="Fr.", hoehe=240):
+    """Wasserfall: schritte = [(beschriftung, wert, art)] mit art «summe» (Balken ab 0) oder «delta» (schwebend).
+    Zunahmen rot (kostet mehr), Abnahmen grün (spart), Summen grau."""
+    if not schritte:
+        return ""
+    stand, balken = 0.0, []
+    for name, v, art in schritte:
+        if art == "summe":
+            balken.append((name, 0.0, v, art, v))
+            stand = v
+        else:
+            balken.append((name, stand, stand + v, art, v))
+            stand += v
+    lo = min([0.0] + [min(a, b) for _, a, b, _, _ in balken])
+    hi = max([0.01] + [max(a, b) for _, a, b, _, _ in balken])
+    ticks = _ticks(max(hi, -lo) * 1.1)
+    top = ticks[-1]
+    bot = -ticks[next(i for i, t in enumerate(ticks) if t >= -lo)] if lo < 0 else 0.0
+    links, rechts, unten, oben, breite = 56, 16, 30, 22, 1000
+    pw, ph = breite - links - rechts, hoehe - unten - oben
+    y = lambda v: oben + (top - v) / (top - bot) * ph
+    n = len(balken)
+    w = pw / n
+    t = [f'<svg class="chart" viewBox="0 0 {breite} {hoehe}" role="img" aria-label="Wasserfall in {einheit}" style="width:100%;min-width:480px;height:auto">']
+    werte = sorted(set([v for v in ticks] + ([-v for v in ticks if v <= -bot] if bot < 0 else [])))
+    for v in werte:
+        t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                 f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v, 2 if top < 2 else 1 if top < 20 else 0)}</text>')
+    t.append(f'<text x="{links - 8}" y="12" text-anchor="end" class="ax" style="font-size:10px">{escape(einheit)}</text>')
+    for i, (name, a, b, art, v) in enumerate(balken):
+        x0 = links + i * w + w * 0.18
+        farbe = "#8A948E" if art == "summe" else ("#C0504D" if v > 0 else FARBEN["rueck"])
+        y0, y1 = min(y(a), y(b)), max(y(a), y(b))
+        t.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{w * 0.64:.1f}" height="{max(y1 - y0, 1):.1f}" fill="{farbe}" rx="3">'
+                 f'<title>{escape(name)}: {"" if art == "summe" else ("+" if v > 0 else "−")}{_zahl(abs(v), 2)} {escape(einheit)}</title></rect>')
+        lab = f'{"" if art == "summe" else ("+" if v > 0 else "−")}{_zahl(abs(v), 2)}'
+        t.append(f'<text x="{x0 + w * 0.32:.1f}" y="{y0 - 5:.1f}" text-anchor="middle" class="ax" style="font-size:12px">{lab}</text>')
+        t.append(f'<text x="{x0 + w * 0.32:.1f}" y="{hoehe - 10}" text-anchor="middle" class="ax">{escape(name)}</text>')
+        if i + 1 < n:
+            t.append(f'<line x1="{x0 + w * 0.64:.1f}" x2="{x0 + w:.1f}" y1="{y(b):.1f}" y2="{y(b):.1f}" stroke="#8A948E" stroke-dasharray="3 3"/>')
+    t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="#8A948E" stroke-width="1"/>')
+    t.append("</svg>")
+    return f'<div class="scroll">{"".join(t)}</div>'
