@@ -351,6 +351,8 @@ Der Ziel-SOC wechselt jeweils 1 Minute vor einem neuen Abschnitt (Trägheit des 
 
 Vor 18 Uhr sind die Preise für morgen noch nicht publiziert. Bis dahin rechnet der Plan für morgen mit den heutigen Preisen zur gleichen Uhrzeit (in der Tabelle mit * markiert) und aktualisiert sich, sobald Primeo liefert.
 
+**Nachtruhe** (Standard 23:00–07:00): Der Plan wird zu Beginn einmal berechnet und gilt bis zum Ende unverändert – die Preise für den nächsten Tag sind dann schon publiziert. Neu gerechnet wird nur bei geänderten Einstellungen. Leere Zeiten schalten die Nachtruhe aus.
+
 ## Verbrauchsprognose mit Aussentemperatur
 
 Wärmepumpen brauchen an kalten Tagen ein Vielfaches – ein Durchschnitt der letzten Wochen reagiert zu langsam. Der

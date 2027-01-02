@@ -732,6 +732,7 @@ BATTERIEPLAN = """<div class="card" id="steuerung"><h2>Batteriesteuerung</h2>
 <td>{{ a.ziel }} %</td>
 <td>{{ '%.1f'|format(a.preis_min) }}{% if a.preis_max - a.preis_min > 0.05 %}–{{ '%.1f'|format(a.preis_max) }}{% endif %}{{ '*' if a.annahme }}</td>
 <td>{{ '%.1f'|format(a.netz_kwh) if a.netz_kwh > 0.05 else '' }}</td><td>{{ '%.0f'|format(a.soc_bis) }} %</td></tr>{% endfor %}</table></div>
+{% if bp.fixiert %}<p class="muted">Nachtruhe: Der Plan gilt unverändert, wie er um {{ bp.fixiert.strftime('%H:%M') }} berechnet wurde – bis {{ bp.regeln.nachtruhe_bis }} Uhr.</p>{% endif %}
 {% if bp.annahme %}<p class="muted">* Preise für {{ bp.annahme.strftime('%d.%m.') }} noch nicht publiziert: bis Primeo sie gegen 18 Uhr liefert, rechnet der Plan mit den heutigen Preisen zur gleichen Uhrzeit und aktualisiert sich danach von selbst.</p>{% endif %}
 {% else %}<p class="muted">Noch kein Plan: dafür braucht es dynamische Preise, PV-Prognose und den üblichen Verbrauch.</p>{% endif %}{% endif %}
 <p class="muted">Die App schreibt den empfohlenen Wert als <code>sensor.{{ praefix }}_batterie_backup_soc</code>. Eine Automation setzt damit den Backup-SOC
@@ -750,6 +751,8 @@ STEUERUNG_FORM = """<form method="post" action="batterie?teil=steuerung" class="
 <tr><td class="l">Ladeleistung aus dem Netz</td><td class="l"><input aria-label="Ladeleistung aus dem Netz" name="ladeleistung_kw" value="{{ r.ladeleistung_kw }}" style="width:80px"> kW</td></tr>
 <tr><td class="l">Verschleiss</td><td class="l"><input aria-label="Verschleiss" name="verschleiss_rp" value="{{ r.verschleiss_rp }}" style="width:80px"> Rp. pro kWh aus der Batterie</td></tr>
 <tr><td class="l">Ladeziel aus dem Netz</td><td class="l"><select aria-label="Ladeziel aus dem Netz" name="strategie">{% for k, v in strategien.items() %}<option value="{{ k }}"{{ ' selected' if r.strategie == k }}>{{ v }}</option>{% endfor %}</select></td></tr>
+<tr><td class="l">Nachtruhe</td><td class="l"><input aria-label="Nachtruhe von" name="nachtruhe_von" value="{{ r.nachtruhe_von }}" style="width:70px"> bis
+<input aria-label="Nachtruhe bis" name="nachtruhe_bis" value="{{ r.nachtruhe_bis }}" style="width:70px"> <span class="muted">Plan in dieser Zeit nicht ändern (leer = aus)</span></td></tr>
 <tr><td class="l">Backup-SOC im Wechselrichter</td><td class="l"><input aria-label="Entität Backup-SOC" name="backup_soc_entity" value="{{ r.backup_soc_entity }}" style="width:260px"> <span class="muted">nur zur Anzeige und Kontrolle</span></td></tr>
 </table><p><button class="primary">Speichern</button> <span class="muted">Wirkungsgrad ({{ (r.wirkungsgrad * 100)|round(0)|int }} %) unter Einstellungen → Regeln.</span></p></form>
 """
@@ -793,7 +796,14 @@ def batterie():
             neu = {"kapazitaet_kwh": f("kapazitaet_kwh"), "reserve_prozent": int(f("reserve_prozent")), "max_netz_prozent": int(f("max_netz_prozent")),
                    "ladeleistung_kw": f("ladeleistung_kw"), "verschleiss_rp": f("verschleiss_rp"),
                    "backup_soc_entity": (request.form.get("backup_soc_entity") or "").strip() or batterieplan.STANDARD["backup_soc_entity"],
-                   "strategie": request.form.get("strategie") if request.form.get("strategie") in batterieplan.STRATEGIEN else "sicher"}
+                   "strategie": request.form.get("strategie") if request.form.get("strategie") in batterieplan.STRATEGIEN else "sicher",
+                   "nachtruhe_von": (request.form.get("nachtruhe_von") or "").strip(), "nachtruhe_bis": (request.form.get("nachtruhe_bis") or "").strip()}
+            for k in ("nachtruhe_von", "nachtruhe_bis"):
+                if neu[k]:
+                    try:
+                        datetime.strptime(neu[k], "%H:%M")
+                    except ValueError:
+                        raise ValueError("Nachtruhe als Uhrzeit HH:MM angeben, z. B. 23:00 bis 07:00") from None
             if not (1 <= neu["kapazitaet_kwh"] <= 500 and 0 <= neu["reserve_prozent"] < neu["max_netz_prozent"] <= 100
                     and 0 < neu["ladeleistung_kw"] <= 100 and 0 <= neu["verschleiss_rp"] <= 50):
                 raise ValueError("Kapazität 1–500 kWh, Reserve unter dem Ladeziel (höchstens 100 %), Ladeleistung über 0, Verschleiss 0–50 Rp.")

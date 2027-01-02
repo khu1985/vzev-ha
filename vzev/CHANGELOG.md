@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.5
+
+- Batteriesteuerung: Nachtruhe von 23:00 bis 07:00 – der Plan wird zu Beginn einmal berechnet und gilt dann unverändert (auch nach einem Neustart der App). Neu gerechnet wird in der Nacht nur, wenn die Einstellungen geändert werden. Zeiten unter «Einstellungen Batteriesteuerung» änderbar, leer = aus.
+
 ## 0.25.4
 
 - Prognose, Diagramm «Batterie»: Geplantes Laden und Entladen ist schraffiert, was tatsächlich geladen oder entladen wurde (aus dem gemessenen Ladestand) ausgefüllt. Der Ladestand ist geplant gestrichelt und tatsächlich durchgezogen – jetzt über den ganzen Tag: Die App merkt sich den Plan jeder Viertelstunde, so bleibt auch für Vergangenes sichtbar, was geplant war.

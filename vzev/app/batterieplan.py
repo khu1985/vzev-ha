@@ -18,7 +18,8 @@ Rechnung (pro Viertelstunde, ab jetzt bis zum Ende der bekannten Preise):
 from datetime import date, datetime, timedelta
 
 STANDARD = {"kapazitaet_kwh": 25.0, "reserve_prozent": 15, "max_netz_prozent": 100, "verschleiss_rp": 5.0,
-            "ladeleistung_kw": 5.0, "backup_soc_entity": "number.solis_backup_soc", "strategie": "sicher"}
+            "ladeleistung_kw": 5.0, "backup_soc_entity": "number.solis_backup_soc", "strategie": "sicher",
+            "nachtruhe_von": "23:00", "nachtruhe_bis": "07:00"}
 STRATEGIEN = {"sicher": "auffüllen, die Sonne macht voll (Puffer für Prognosefehler)",
               "knapp": "nur den berechneten Bedarf laden"}
 EPS = 1e-6
@@ -338,18 +339,78 @@ def eingestellt(r, collector):
         return None
 
 
+def nachtruhe(r, jetzt=None):
+    """Beginn der laufenden Nachtruhe (Plan eingefroren), sonst None. «23:00»–«07:00» geht über Mitternacht."""
+    jetzt = jetzt or datetime.now()
+    try:
+        von = datetime.strptime(str(r.get("nachtruhe_von") or ""), "%H:%M").time()
+        bis = datetime.strptime(str(r.get("nachtruhe_bis") or ""), "%H:%M").time()
+    except ValueError:
+        return None
+    if von == bis:
+        return None
+    t = jetzt.time()
+    if von > bis:   # über Mitternacht
+        if t >= von:
+            return datetime.combine(jetzt.date(), von)
+        if t < bis:
+            return datetime.combine(jetzt.date() - timedelta(days=1), von)
+        return None
+    return datetime.combine(jetzt.date(), von) if von <= t < bis else None
+
+
+def _schluessel(r, soc_da):
+    import json
+    return json.dumps({k: r[k] for k in sorted(r) if k != "nachtruhe_bis"}, sort_keys=True, default=str) + ("|soc" if soc_da else "")
+
+
+def _fix(db, beginn, schluessel, plan=None):
+    """Eingefrorenen Plan der Nachtruhe lesen (plan=None) oder speichern."""
+    import json
+    with db() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS batterieplan_fix (id INTEGER PRIMARY KEY, beginn TEXT, schluessel TEXT, daten TEXT)")
+        if plan is not None:
+            daten = [dict(p, zeit=p["zeit"].isoformat(timespec="minutes")) for p in plan]
+            c.execute("INSERT OR REPLACE INTO batterieplan_fix VALUES (1, ?, ?, ?)", (beginn.isoformat(timespec="minutes"), schluessel, json.dumps(daten)))
+            return plan
+        row = c.execute("SELECT beginn, schluessel, daten FROM batterieplan_fix WHERE id=1").fetchone()
+    if not row or row[0] != beginn.isoformat(timespec="minutes") or row[1] != schluessel:
+        return None
+    return [dict(p, zeit=datetime.fromisoformat(p["zeit"])) for p in json.loads(row[2])]
+
+
 def berechnen(db, cfg, jetzt=None):
-    """Plan und Empfehlung: dict(plan, soc, backup_soc, modus, grund, regeln)."""
+    """Plan und Empfehlung: dict(plan, soc, backup_soc, modus, grund, regeln). In der Nachtruhe (Standard 23–7 Uhr) gilt der
+    Plan, wie er zu Beginn berechnet wurde – keine Überraschungen in der Nacht; neu nur, wenn die Einstellungen ändern."""
     r = regeln(cfg)
     soc = aktueller_soc(db, cfg)
     annahme = []
     viertel = viertelstunden(db, cfg, jetzt, annahme) if soc is not None else []
-    plan = planen(viertel, soc, r) if soc is not None else []
-    for p in plan:
-        p["annahme"] = p["zeit"].date() in annahme
+    jetzt_ = jetzt or datetime.now()
+    q0 = jetzt_.replace(minute=jetzt_.minute // 15 * 15, second=0, microsecond=0)
+    beginn = nachtruhe(r, jetzt_) if soc is not None else None
+    plan, fixiert = None, None
+    if beginn:
+        try:
+            alt = _fix(db, beginn, _schluessel(r, True))
+            if alt:
+                plan = [p for p in alt if p["zeit"] >= q0] or None
+                fixiert = beginn if plan else None
+        except Exception:  # noqa: BLE001 – im Zweifel neu rechnen
+            plan = None
+    if plan is None:
+        plan = planen(viertel, soc, r) if soc is not None else []
+        for p in plan:
+            p["annahme"] = p["zeit"].date() in annahme
+        if beginn and plan:
+            try:
+                _fix(db, beginn, _schluessel(r, True), plan)
+                fixiert = beginn
+            except Exception:  # noqa: BLE001
+                pass
     wert, modus, grund = backup_soc(plan, soc, r, jetzt)
     return dict(plan=plan, soc=soc, backup_soc=wert, modus=modus, grund=grund, regeln=r, bilanz=bilanz(viertel, plan, soc, r),
-                annahme=annahme[0] if annahme else None)
+                annahme=annahme[0] if annahme else None, fixiert=fixiert)
 
 
 def bilanz(viertel, plan, soc, r):

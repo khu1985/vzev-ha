@@ -226,3 +226,38 @@ def test_plan_merken_fuer_geplant_und_tatsaechlich(tmp_path):
     B.speichern(db, dict(plan=[dict(p, soc=p["soc"] - 5) for p in plan[1:]], soc=88, regeln=R), jetzt=t0 + timedelta(minutes=15))
     v = B.verlauf_tag(db, t0.date())
     assert v[t0][:2] == (91, 90) and v[t0 + timedelta(minutes=15)][:2] == (88, 84) and v[t0][3] == 15
+
+
+def test_nachtruhe():
+    r = dict(R, nachtruhe_von="23:00", nachtruhe_bis="07:00")
+    assert B.nachtruhe(r, datetime(2027, 1, 2, 23, 5)) == datetime(2027, 1, 2, 23, 0)
+    assert B.nachtruhe(r, datetime(2027, 1, 3, 6, 59)) == datetime(2027, 1, 2, 23, 0)
+    assert B.nachtruhe(r, datetime(2027, 1, 3, 7, 0)) is None and B.nachtruhe(r, datetime(2027, 1, 2, 22, 59)) is None
+    assert B.nachtruhe(dict(R, nachtruhe_von="", nachtruhe_bis=""), datetime(2027, 1, 3, 2, 0)) is None
+
+
+def test_nachtruhe_plan_eingefroren(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+
+    @contextmanager
+    def db():
+        c = sqlite3.connect(tmp_path / "t.db")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+    v = tag(winter, tage=2)
+    soc = {"w": 50.0}
+    monkeypatch.setattr(B, "aktueller_soc", lambda db, cfg: soc["w"])
+    monkeypatch.setattr(B, "viertelstunden", lambda db, cfg, jetzt=None, annahme=None: [x for x in v if x[0] >= jetzt.replace(minute=jetzt.minute // 15 * 15)])
+    monkeypatch.setattr(B, "regeln", lambda cfg: dict(R, nachtruhe_von="23:00", nachtruhe_bis="07:00", rueck_rp=10.0))
+    a = B.berechnen(db, {}, datetime(2027, 1, 2, 23, 1))
+    assert a["fixiert"] == datetime(2027, 1, 2, 23, 0)
+    soc["w"] = 20.0                                           # anderer Ladestand: Plan bleibt trotzdem
+    b = B.berechnen(db, {}, datetime(2027, 1, 3, 1, 14))
+    assert b["fixiert"] == datetime(2027, 1, 2, 23, 0)
+    assert [p["soc"] for p in b["plan"]] == [p["soc"] for p in a["plan"] if p["zeit"] >= datetime(2027, 1, 3, 1, 0)]
+    c = B.berechnen(db, {}, datetime(2027, 1, 3, 7, 5))      # nach 7 Uhr wieder laufend
+    assert c["fixiert"] is None
