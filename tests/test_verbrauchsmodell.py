@@ -172,3 +172,23 @@ def test_sommerbetrieb_nicht_fuer_warmwasser():
     wps = {w["name"]: w for w in V.einstellungen(cfg)["wps"]}
     assert wps["Heizung"]["sommer_ab"] == 18.0 and not wps["Heizung"]["warmwasser"]
     assert wps["Warmwasser"]["warmwasser"] and wps["Warmwasser"]["sommer_ab"] is None
+
+
+def test_wetter_status_sensor_statt_weather(monkeypatch):
+    import types
+    import requests
+
+    class Antwort:
+        status_code, ok = 200, True
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"entity_id": "sensor.meteoswiss", "state": "4", "attributes": {}}
+    monkeypatch.setattr(V, "S", types.SimpleNamespace(collector=types.SimpleNamespace(_ha=lambda: ("http://x/api", "t")),
+                                                      log=types.SimpleNamespace(debug=lambda *a: None)))
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Antwort())
+    V._PUFFER.pop("wetter", None)
+    st = V.wetter_status({"homeassistant": {"wetterprognose": "sensor.meteoswiss"}})
+    assert st["punkte"] == 0 and "weather." in st["grund"]

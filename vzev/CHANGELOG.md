@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.6
+
+- Verbrauchsmodell: Die Karte zeigt, ob die Wetterprognose ankommt (Anzahl Werte und bis wann) oder warum nicht (z. B. «liefert keine Vorhersage – es braucht eine Wetter-Entität weather.…», Entität gibt es nicht, HTTP-Fehler), und nennt die vorhandenen weather.…-Entitäten. Das Feld «Wetterprognose» schlägt sie zur Auswahl vor. Nach dem Speichern wird sofort neu abgerufen.
+
 ## 0.27.5
 
 - Prognose: Gemessene PV und gemessener Verbrauch ohne Zickzack – eine spätere Ablesung in derselben Viertelstunde (z. B. nach einem Neustart der App beim Update) überschreibt den Stand vom Beginn der Viertelstunde nicht mehr; sonst bekam eine Viertelstunde fast nichts und die davor das Doppelte (Einbruch um 12 Uhr). Für die Anzeige werden die gemessenen Linien zudem über drei Viertelstunden geglättet (gleicht auch die grobe Zählerauflösung aus); Tagessummen bleiben gleich.

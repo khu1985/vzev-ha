@@ -158,7 +158,7 @@ def _prognose_roh(cfg):
     alt = _PUFFER.get("wetter")
     if alt and alt[0] == ent and time.time() - alt[2] < 3600:
         return alt[1]
-    out = []
+    out, grund = [], None
     try:
         base, token = S.collector._ha()
         kopf = {"Authorization": f"Bearer {token}"}
@@ -171,10 +171,17 @@ def _prognose_roh(cfg):
                     liste = ((r.json().get("service_response") or {}).get(ent) or {}).get("forecast") or []
                     if liste:
                         break
+                else:
+                    grund = f"weather.get_forecasts: HTTP {r.status_code}"
         if not liste:   # ältere Integrationen: Vorhersage als Attribut
             r = requests.get(f"{base}/states/{ent}", headers=kopf, timeout=10)
+            if r.status_code == 404:
+                raise LookupError(f"{ent} gibt es in Home Assistant nicht")
             r.raise_for_status()
             liste = (r.json().get("attributes") or {}).get("forecast") or []
+            if not liste:
+                grund = (grund or "") + ("; " if grund else "") + (
+                    f"{ent} liefert keine Vorhersage" + ("" if ent.startswith("weather.") else " – es braucht eine Wetter-Entität weather.…"))
         import hastatistik
         for f in liste:
             t = f.get("temperature")
@@ -185,7 +192,36 @@ def _prognose_roh(cfg):
             out.append((hastatistik.lokal(hastatistik._zeit(f["datetime"])), float(t)))
     except Exception as ex:  # noqa: BLE001
         S.log.debug("Wetterprognose: %s", ex)
+        grund = str(ex)
     _PUFFER["wetter"] = (ent, out, time.time())
+    _PUFFER["wetter_status"] = dict(entitaet=ent, punkte=len(out), grund=None if out else (grund or "keine Vorhersage erhalten"),
+                                    bis=max(z for z, _ in out) if out else None)
+    return out
+
+
+def wetter_status(cfg):
+    """dict(entitaet, punkte, grund, bis) des letzten Abrufs (ruft bei Bedarf ab)."""
+    _prognose_roh(cfg)
+    return _PUFFER.get("wetter_status") or dict(entitaet=einstellungen(cfg)["wetter"], punkte=0, grund="nicht eingestellt", bis=None)
+
+
+def wetter_entitaeten():
+    """Alle weather.…-Entitäten in Home Assistant (für die Auswahl), eine Stunde zwischengespeichert."""
+    import requests
+    alt = _PUFFER.get("wetter_liste")
+    if alt and time.time() - alt[1] < 3600:
+        return alt[0]
+    out = []
+    try:
+        base, token = S.collector._ha()
+        if token:
+            r = requests.get(f"{base}/states", headers={"Authorization": f"Bearer {token}"}, timeout=15)
+            r.raise_for_status()
+            out = sorted((s["entity_id"], (s.get("attributes") or {}).get("friendly_name") or s["entity_id"])
+                         for s in r.json() if str(s.get("entity_id", "")).startswith("weather."))
+    except Exception as ex:  # noqa: BLE001
+        S.log.debug("Wetter-Entitäten: %s", ex)
+    _PUFFER["wetter_liste"] = (out, time.time())
     return out
 
 
@@ -318,7 +354,7 @@ def uebersicht(db, cfg, heute=None):
         tage.append(dict(tag=d, temp=t, quelle=quelle, wp=wp, haushalt=haushalt))
     aktiv = verbrauch_tag(db, cfg, heute, heute) is not None
     return dict(modell=m, tage=tage, aktiv=aktiv, grund=None if aktiv else warum_nicht(db, cfg, heute), e=einstellungen(cfg),
-                zeitraum=profil_zeitraum(cfg, heute)[2],
+                zeitraum=profil_zeitraum(cfg, heute)[2], wetter=wetter_status(cfg), wetter_liste=wetter_entitaeten(),
                 wetter_ok=bool(_prognose_roh(cfg)))
 
 

@@ -166,10 +166,14 @@ Die App rechnet nach jeder Ablesung neu.</p>{% if vorlaeufig %}<p class="muted">
 Verteilt über den Tag nach dem Profil der letzten 2 Wochen. Haushalt: Tagesprofil ({{ vm.zeitraum }}) ohne Ladestation und Wärmepumpen, Werktag und Wochenende getrennt.
 R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 {% else %}<div class="msg warn">Noch nicht aktiv: {{ vm.grund or vm.modell.fehler or 'Grund unbekannt' }}. Bis dahin gilt der Durchschnitt der letzten 4 Wochen.</div>{% endif %}
-{% if vm.e.wetter and not vm.wetter_ok %}<p class="muted">Wetterprognose von {{ vm.e.wetter }} nicht abrufbar{{ ' – für die stündliche Vorhersage braucht es eine Wetter-Entität (weather.…)' if not vm.e.wetter.startswith('weather.') }}.</p>{% endif %}
+{% if vm.wetter %}{% if vm.wetter.punkte %}<p class="muted">Wetterprognose: {{ vm.wetter.punkte }} Werte von {{ vm.wetter.entitaet }} bis {{ vm.wetter.bis.strftime('%d.%m. %H:%M') }}.</p>
+{% elif vm.e.wetter %}<div class="msg warn">Wetterprognose von {{ vm.e.wetter }} nicht verfügbar: {{ vm.wetter.grund }}.{% if vm.wetter_liste %} Verfügbar sind: {{ vm.wetter_liste|map('first')|join(', ') }}.{% endif %}</div>
+{% else %}<p class="muted">Keine Wetterprognose eingestellt – ohne sie rechnet das Modell für morgen mit der Temperatur von heute.</p>{% endif %}{% endif %}
 <form method="post" action="prognose?teil=modell"><table class="form">
 <tr><td class="l">Aussentemperatur</td><td class="l"><input aria-label="Aussentemperatur" name="aussentemperatur" value="{{ vm.e.aussen or '' }}" placeholder="sensor.…_aussentemperatur" style="width:320px"></td></tr>
-<tr><td class="l">Wetterprognose</td><td class="l"><input aria-label="Wetterprognose" name="wetterprognose" value="{{ vm.e.wetter or '' }}" placeholder="weather.…" style="width:320px"></td></tr>
+<tr><td class="l">Wetterprognose</td><td class="l"><input aria-label="Wetterprognose" name="wetterprognose" list="wetter-liste" value="{{ vm.e.wetter or '' }}" placeholder="weather.…" style="width:320px">
+<datalist id="wetter-liste">{% for e, n in vm.wetter_liste or [] %}<option value="{{ e }}">{{ n }}</option>{% endfor %}</datalist>
+{% if vm.wetter_liste %}<span class="muted">zur Auswahl: {{ vm.wetter_liste|length }} Wetter-Entitäten</span>{% endif %}</td></tr>
 <tr><td class="l">Wärmepumpen</td><td class="l">{{ vm.e.wps|map(attribute='name')|join(', ') or 'keine' }} <span class="muted">– unter Einstellungen → Zähler</span></td></tr>
 <tr><td class="l">Haushaltsprofil aus</td><td class="l"><input type="date" aria-label="Haushaltsprofil von" name="haushalt_von" value="{{ vm.e.haushalt_von or '' }}"> bis
 <input type="date" aria-label="Haushaltsprofil bis" name="haushalt_bis" value="{{ vm.e.haushalt_bis or '' }}">
@@ -478,6 +482,9 @@ def seite():
         else:
             ha["haushalt_profil"] = None
         seiten.abschnitt_speichern("homeassistant", ha)
+        import verbrauchsmodell
+        for k in ("wetter", "wetter_status", "wetter_liste"):
+            verbrauchsmodell._PUFFER.pop(k, None)
         S.log.info("Verbrauchsmodell: Entitäten geändert")
         return redirect("prognose?msg=Gespeichert#verbrauchsmodell")
     import diagramme
