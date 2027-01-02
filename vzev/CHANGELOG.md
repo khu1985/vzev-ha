@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0
+
+- Prognose: Oben zusätzlich der prognostizierte Verbrauch für heute und morgen – Haus, jede Wärmepumpe (z. B. Heizung, Warmwasser) und gesamt, mit der erwarteten Aussentemperatur.
+- Prognose: Neue Karte «Trefferquote Wärmepumpen» analog zur PV – Prognose vom Vortag gegenüber gemessen, je Wärmepumpe, mit vorhergesagter und gemessener Aussentemperatur. «Modell mit gemessener Temperatur» trennt den Fehler der Wetterprognose vom Fehler des Modells.
+- Dazu je Wärmepumpe eine Auswertung der ganzen Langzeit-Statistik nach Temperaturbereich (gemessen gegenüber Modell) und ein Vergleich der Geraden mit einer gekrümmten Kurve – zeigt, ob der Verbrauch bei Kälte stärker als linear steigt.
+
 ## 0.25.5
 
 - Batteriesteuerung: Nachtruhe von 23:00 bis 07:00 – der Plan wird zu Beginn einmal berechnet und gilt dann unverändert (auch nach einem Neustart der App). Neu gerechnet wird in der Nacht nur, wenn die Einstellungen geändert werden. Zeiten unter «Einstellungen Batteriesteuerung» änderbar, leer = aus.

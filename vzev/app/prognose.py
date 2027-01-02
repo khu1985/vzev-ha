@@ -137,6 +137,9 @@ SEITE = """
 <div class="grid">
 {% for k in kpis %}<div class="kpi"><div class="t">{{ k.t }}</div><div class="v">{{ k.v }} <small>{{ k.e }}</small></div><div class="s">{{ k.s }}</div></div>{% endfor %}
 </div>
+{% if vkpis %}<div class="grid" style="margin-top:-4px">
+{% for k in vkpis %}<div class="kpi"><div class="t">{{ k.t }}</div><div class="v">{{ k.v }} <small>{{ k.e }}</small></div><div class="s">{{ k.s }}</div></div>{% endfor %}
+</div>{% endif %}
 <div class="card"><h2>{{ titel }}</h2>{{ chart|safe }}
 <p class="muted">Prognose von Solcast in Halbstunden, gestrichelt mit Bandbreite (10 % / 90 %). Gemessen: PV-Ertrag des Wechselrichters.
 Verbrauch (1. OG, 2. OG, Allgemein inkl. Wärmepumpen, ohne Ladestation): gestrichelt die Prognose – {{ 'Haushalt nach Tagesprofil plus Wärmepumpen nach Aussentemperatur, siehe «Verbrauchsmodell»' if vm.aktiv else 'Mittel der letzten 4 Wochen zur gleichen Uhrzeit' }} –, durchgezogen der gemessene Wert.</p></div>
@@ -179,6 +182,25 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 <td>{{ '%.1f'|format(r.ist) }}</td><td>{{ '%+.0f %%'|format(r.abw) if r.abw is not none else '–' }}{{ ' ✓' if r.im_band }}</td></tr>{% endfor %}</table></div>
 <p class="muted">{% if treffer|length > 14 %}Letzte 14 Tage; die Kennzahlen oben gelten für {{ treffer|length }} Tage. {% endif %}Abweichung = Prognose gegenüber gemessenem PV-Ertrag. Liegt sie dauerhaft daneben, in Solcast Ausrichtung, Neigung oder Leistung der Anlage prüfen.</p>
 {% else %}<p class="muted">Erscheint, sobald die App für ganze Tage eine Prognose vom Vortag und gemessene Werte hat (frühestens übermorgen).</p>{% endif %}</div>
+<div class="card klapp" id="treffer-wp"><h2>Trefferquote Wärmepumpen (Prognose vom Vortag)</h2>
+{% for w in wtr %}<h3 style="margin:10px 0 6px">{{ w.name }}</h3>
+{% if w.zeilen %}<div class="grid" style="margin-bottom:10px">
+<div class="kpi"><div class="t">Abweichung Ø</div><div class="v">{{ '%+.0f'|format(w.mittel) if w.mittel is not none else '–' }} <small>%</small></div><div class="s">Prognose vom Vortag gegenüber gemessen</div></div>
+<div class="kpi"><div class="t">Nur Modell</div><div class="v">{{ '%+.0f'|format(w.mittel_modell) if w.mittel_modell is not none else '–' }} <small>%</small></div><div class="s">mit der gemessenen statt der vorhergesagten Temperatur</div></div>
+</div>
+<div class="scroll"><table class="wide"><tr><th class="l">Tag</th><th>Aussen Ø °C Prognose</th><th>gemessen</th><th>Prognose kWh</th><th>Gemessen kWh</th><th>Abweichung</th><th>Modell mit gemessener Temp.</th></tr>
+{% for r in w.zeilen[:14] %}<tr><td class="l">{{ wt[r.tag.weekday()][:2] }} {{ r.tag.strftime('%d.%m.') }}</td><td>{{ '%.1f'|format(r.temp) }}</td><td>{{ '%.1f'|format(r.temp_ist) if r.temp_ist is not none else '–' }}</td>
+<td>{{ '%.1f'|format(r.prognose) }}</td><td>{{ '%.1f'|format(r.ist) }}</td><td>{{ '%+.0f %%'|format(r.abw) if r.abw is not none else '–' }}</td>
+<td>{{ '%.1f'|format(r.modell_ist) if r.modell_ist is not none else '–' }}{{ (' (%+.0f %%)'|format(r.abw_modell)) if r.abw_modell is not none }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">Noch keine ganzen Tage mit Prognose vom Vortag und Messung – erscheint ab übermorgen.</p>{% endif %}
+{% if w.bereiche %}<div class="scroll"><table style="margin-top:8px"><tr><th class="l">Aussen Ø (ganze Statistik)</th><th>Tage</th><th>Gemessen kWh/Tag</th><th>Modell kWh/Tag</th><th>Modell gegenüber gemessen</th></tr>
+{% for b in w.bereiche %}<tr><td class="l">{{ b.bereich }}</td><td>{{ b.n }}</td><td>{{ '%.1f'|format(b.ist) }}</td><td>{{ '%.1f'|format(b.modell) }}</td><td>{{ '%+.0f %%'|format(b.abw) if b.abw is not none else '–' }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if w.kruemmung %}{% set k = w.kruemmung %}<p class="muted">Güte R²: Gerade {{ '%.2f'|format(k.r2_linear) }}, gekrümmte Kurve {{ '%.2f'|format(k.r2_gekruemmt) }} –
+{% if k.deutlich and k.c > 0 %}<b>bei Kälte steigt der Verbrauch stärker als linear</b>; die Kurve erklärt {{ '%.0f'|format(k.besser * 100) }} % des verbleibenden Fehlers der Geraden.
+{% elif not k.deutlich %}die Gerade passt praktisch gleich gut.{% else %}bei Kälte steigt der Verbrauch eher schwächer als linear.{% endif %}</p>{% endif %}
+{% else %}<p class="muted">Keine Wärmepumpen-Zähler eingerichtet.</p>{% endfor %}
+<p class="muted">«Abweichung» enthält den Fehler der Wetterprognose und des Modells; «Modell mit gemessener Temperatur» zeigt nur den Fehler des Modells.
+Die Tabelle nach Temperatur zeigt, ob die Gerade passt: Liegt das Modell bei Kälte deutlich zu tief und in der Mitte zu hoch, verläuft der Verbrauch gekrümmt statt linear.</p></div>
 <div class="card"><h2>Quelle</h2><p>{{ st.status }}{% if st.fehler %} · <b>Fehler:</b> {{ st.fehler }}{% endif %}</p>
 <p class="muted">Sensoren: {{ st.entitaeten|join(', ') if st.entitaeten else 'automatisch (alle mit «detailedForecast»)' }} – ändern unter <a href="einstellungen?tab=zaehler">Einstellungen → Zähler</a>. Abruf stündlich.</p>
 <form method="post" action="prognose_abrufen" data-busy="PV-Prognose wird abgerufen …"><button>Jetzt abrufen</button></form></div>
@@ -446,13 +468,30 @@ def seite():
     except Exception as e:  # noqa: BLE001
         S.log.debug("Verbrauchsmodell: %s", e)
         vm = dict(aktiv=False, modell=dict(wps=[], fehler=str(e)), tage=[], e=verbrauchsmodell.einstellungen(cfg), grund=str(e), wetter_ok=False)
+    vkpis = []
+    for t in vm.get("tage") or []:
+        lab = "Verbrauch heute" if t["tag"] == heute else "Verbrauch morgen"
+        teile = [("Haus", t.get("haushalt"))] + [(w["name"], w["kwh"]) for w in t.get("wp") or []]
+        if vm.get("aktiv") and all(v is not None for _, v in teile):
+            s = " · ".join(f"{n} {v:.1f}" for n, v in teile) + " kWh" + (f" · aussen {t['temp']:.1f} °C" if t.get("temp") is not None else "")
+            vkpis.append(dict(t=lab, v=f"{sum(v for _, v in teile):.1f}", e="kWh", s=s))
+    if not vkpis:   # ohne Modell: Durchschnitt der letzten 4 Wochen
+        v = ueblicher_verbrauch(db, cfg, heute)
+        if v:
+            for lab in ("Verbrauch heute", "Verbrauch morgen"):
+                vkpis.append(dict(t=lab, v=f"{sum(k for _, k in v) / 4:.1f}", e="kWh", s="Ø letzte 4 Wochen, ohne Ladestation"))
+    try:
+        wtr = verbrauchsmodell.treffer(db, cfg, heute)
+    except Exception as e:  # noqa: BLE001
+        S.log.debug("Trefferquote Wärmepumpen: %s", e)
+        wtr = []
     tr = treffer(db, cfg, heute)
     gueltig = [r["abw"] for r in tr if r["abw"] is not None]
     tq = dict(mittel=sum(gueltig) / len(gueltig) if gueltig else 0, im_band=sum(r["im_band"] for r in tr), n=len(tr))
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, wtr=wtr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 

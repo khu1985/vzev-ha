@@ -201,6 +201,12 @@ def berechnen(heute=None):
                          "plan": [{"von": a["von"].isoformat(), "bis": a["bis"].isoformat(), "modus": a["modus"], "backup_soc": a["ziel"],
                                    "netz_kwh": _r(a["netz_kwh"], 1), "ladestand": _r(a["soc_bis"], 0)} for a in ab[:8]]}))
     sicher(batterie)
+
+    def wp_merken():
+        import verbrauchsmodell
+        if verbrauchsmodell.einstellungen(cfg)["wps"]:
+            verbrauchsmodell.merken(S.collector._db, cfg)
+    sicher(wp_merken)
     return s
 
 

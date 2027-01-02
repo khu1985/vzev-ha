@@ -374,3 +374,5 @@ Fehlt etwas (Entitäten, Statistik, mindestens 14 Tage), gilt weiterhin der Durc
 Voraussetzung in Home Assistant: Die Aussentemperatur hat eine Langzeit-Statistik (state_class «measurement»), die
 Zähler der Wärmepumpen sind Energiezähler (state_class «total_increasing»).
 
+**Trefferquote Wärmepumpen** (Seite «Prognose»): Die App speichert jeden Tag die Prognose für morgen je Wärmepumpe und vergleicht sie mit dem gemessenen Verbrauch. «Modell mit gemessener Temperatur» rechnet den Tag mit der tatsächlichen Aussentemperatur nach – so sieht man, ob eine Abweichung von der Wetterprognose oder vom Modell kommt. Die Tabelle nach Temperaturbereich (ganze Langzeit-Statistik) und der Vergleich Gerade/gekrümmte Kurve zeigen, ob der Verbrauch bei Kälte stärker als linear steigt.
+

@@ -51,3 +51,53 @@ def test_warum_nicht(monkeypatch):
     monkeypatch.setattr(V, "tagesmittel", lambda cfg, db, tag: (None, None))
     g = V.warum_nicht(None, cfg)
     assert "keine Temperatur für heute" in g and "weather." in g
+
+
+def test_gekruemmter_verbrauch_erkannt():
+    random.seed(2)
+    # Verbrauch steigt bei Kälte stärker als linear
+    paare = [(date(2026, 1, 1), t, 3 + 0.08 * max(0, 16 - t) ** 2 + random.uniform(-0.5, 0.5)) for t in [x / 2 for x in range(-20, 40)]]
+    m = V.anpassen([(t, k) for _, t, k in paare])
+    w = dict(modell=m, paare=paare)
+    k = V.kruemmung(w)
+    assert k["c"] > 0 and k["deutlich"]
+    b = V.nach_temperatur(w)
+    kalt = next(x for x in b if x["bereich"] == "unter -5 °C")
+    assert kalt["abw"] < 0          # Gerade liegt bei grosser Kälte zu tief
+    # lineare Daten: keine Krümmung
+    lin = [(date(2026, 1, 1), t, 3 + 2 * max(0, 15 - t)) for t in [x / 2 for x in range(-20, 40)]]
+    k = V.kruemmung(dict(modell=V.anpassen([(t, e) for _, t, e in lin]), paare=lin))
+    assert not k["deutlich"]
+
+
+def test_trefferquote_wp(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+    from datetime import datetime, timedelta
+
+    @contextmanager
+    def db():
+        c = sqlite3.connect(tmp_path / "t.db")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+    with db() as c:
+        c.execute("CREATE TABLE messwerte (ts TEXT, entity TEXT, wert REAL, PRIMARY KEY (ts, entity))")
+    m = {"grund": 2.0, "anteil": 1.0, "grenze": 15, "n": 60, "r2": 0.9}
+    cfg = {"homeassistant": {"aussentemperatur": "sensor.aussen", "waermepumpen": [{"name": "Heizung", "entity": "sensor.hz"}]}}
+    monkeypatch.setattr(V, "modell", lambda cfg, heute=None: {"wps": [{"name": "Heizung", "entity": "sensor.hz", "modell": m, "paare": []}], "fehler": None})
+    monkeypatch.setattr(V, "tagesmittel", lambda cfg, db, tag: (5.0, "Prognose"))
+    V.merken(db, cfg, datetime(2027, 1, 1, 20, 0))                       # Prognose für den 2.1.: 2 + 10 = 12 kWh
+    with db() as c:   # gemessen am 2.1.: 0.15 kWh pro Viertelstunde = 14.4 kWh, aussen 3 °C
+        t0 = datetime(2027, 1, 2)
+        for i in range(97):
+            t = (t0 + timedelta(minutes=15 * i)).isoformat(timespec="minutes")
+            c.execute("INSERT INTO messwerte VALUES (?, ?, ?)", (t, "sensor.hz", 100 + 0.15 * i))
+            if i < 96:
+                c.execute("INSERT INTO messwerte VALUES (?, ?, ?)", (t, "sensor.aussen", 3.0))
+    tr = V.treffer(db, cfg, date(2027, 1, 3))
+    z = tr[0]["zeilen"][0]
+    assert abs(z["prognose"] - 12) < 0.01 and abs(z["ist"] - 14.4) < 0.2 and abs(z["modell_ist"] - 14) < 0.01
+    assert z["abw"] < 0 and tr[0]["mittel"] is not None

@@ -94,7 +94,8 @@ def modell(cfg, heute=None):
                 summen = sorted((d, s) for d, _, s in werte.get(w["entity"], []) if s is not None)
                 kwh = {d2: s2 - s1 for (d1, s1), (d2, s2) in zip(summen, summen[1:]) if (d2 - d1).days == 1}
                 m = anpassen([(temp.get(d), k) for d, k in kwh.items() if d in temp])
-                wps.append(dict(w, modell=m, tage=[(d, temp[d], kwh[d]) for d in sorted(kwh) if d in temp][-14:]))
+                paare = [(d, temp[d], kwh[d]) for d in sorted(kwh) if d in temp]
+                wps.append(dict(w, modell=m, tage=paare[-14:], paare=paare))
             letzte = max(temp) if temp else None
             ergebnis = dict(wps=wps, letzte_temp=(letzte, temp[letzte]) if letzte else None,
                             fehler=None if any(w["modell"] for w in wps) else
@@ -278,3 +279,120 @@ def uebersicht(db, cfg, heute=None):
     aktiv = verbrauch_tag(db, cfg, heute, heute) is not None
     return dict(modell=m, tage=tage, aktiv=aktiv, grund=None if aktiv else warum_nicht(db, cfg, heute), e=einstellungen(cfg),
                 wetter_ok=bool(_prognose_roh(cfg)))
+
+
+# ---------------------------------------------------------------- Trefferquote
+
+BEREICHE = [(None, -5), (-5, 0), (0, 5), (5, 10), (10, 15), (15, None)]
+
+
+def nach_temperatur(w):
+    """Passt die Gerade? Gemessener und vom Modell berechneter Tagesverbrauch, gemittelt je Temperaturbereich
+    (ganze Langzeit-Statistik). Liegt das Modell bei Kälte systematisch zu tief, ist der Verlauf eher gekrümmt."""
+    m = w.get("modell")
+    if not m:
+        return []
+    out = []
+    for lo, hi in BEREICHE:
+        tage = [(t, k) for _, t, k in w.get("paare") or [] if (lo is None or t >= lo) and (hi is None or t < hi)]
+        if not tage:
+            continue
+        ist = sum(k for _, k in tage) / len(tage)
+        mod = sum(tagesmenge(m, t) for t, _ in tage) / len(tage)
+        name = f"unter {hi} °C" if lo is None else f"ab {lo} °C" if hi is None else f"{lo} bis {hi} °C"
+        out.append(dict(bereich=name, n=len(tage), temp=sum(t for t, _ in tage) / len(tage), ist=ist, modell=mod,
+                        abw=(mod - ist) / ist * 100 if ist > 0.1 else None))
+    return out
+
+
+def _init(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS wp_prognose (tag TEXT, entity TEXT, temp REAL, kwh REAL, stand TEXT,
+        PRIMARY KEY (tag, entity))""")
+
+
+def merken(db, cfg, jetzt=None):
+    """Prognose für morgen je Wärmepumpe speichern (laufend überschrieben bis Mitternacht = Prognose vom Vortag)."""
+    jetzt = jetzt or datetime.now()
+    morgen = jetzt.date() + timedelta(days=1)
+    m = modell(cfg, jetzt.date())
+    t, _ = tagesmittel(cfg, db, morgen)
+    if t is None:
+        return
+    rows = [(morgen.isoformat(), w["entity"], t, tagesmenge(w["modell"], t), jetzt.isoformat(timespec="seconds"))
+            for w in m["wps"] if w.get("modell")]
+    if rows:
+        with db() as c:
+            _init(c)
+            c.executemany("INSERT OR REPLACE INTO wp_prognose VALUES (?, ?, ?, ?, ?)", rows)
+
+
+def treffer(db, cfg, heute=None, tage=30):
+    """Prognose vom Vortag gegen gemessen, je Wärmepumpe: [dict(name, zeilen=[…], mittel, mittel_modell)]."""
+    import prognose as pg
+    heute = heute or date.today()
+    e = einstellungen(cfg)
+    m = modell(cfg, heute)
+    mod = {w["entity"]: w.get("modell") for w in m["wps"]}
+    with db() as c:
+        _init(c)
+        rows = c.execute("SELECT tag, entity, temp, kwh FROM wp_prognose WHERE tag >= ? AND tag < ? ORDER BY tag DESC",
+                         ((heute - timedelta(days=tage)).isoformat(), heute.isoformat())).fetchall()
+        temps = {}
+        if e["aussen"]:
+            for ts, w in c.execute("SELECT ts, wert FROM messwerte WHERE entity=? AND ts >= ? AND ts < ?",
+                                   (e["aussen"], (heute - timedelta(days=tage)).isoformat(), heute.isoformat())):
+                try:
+                    temps.setdefault(str(ts)[:10], []).append(float(w))
+                except (TypeError, ValueError):
+                    pass
+    out = []
+    for w in e["wps"]:
+        zeilen = []
+        for tag_s, ent, tp, kwh in rows:
+            if ent != w["entity"]:
+                continue
+            d = date.fromisoformat(tag_s)
+            s = pg._messreihe(db, ent, datetime.combine(d, datetime.min.time()), datetime.combine(d + timedelta(days=1), datetime.min.time()), False)
+            s = s[s.index.date == d] if len(s) else s
+            if len(s) < 90:   # Tag nicht vollständig gemessen
+                continue
+            ist = float(s.sum())
+            ti = temps.get(tag_s)
+            t_ist = sum(ti) / len(ti) if ti and len(ti) >= 48 else None
+            k_mod = tagesmenge(mod[ent], t_ist) if mod.get(ent) and t_ist is not None else None
+            zeilen.append(dict(tag=d, temp=tp, temp_ist=t_ist, prognose=kwh, ist=ist, modell_ist=k_mod,
+                               abw=(kwh - ist) / ist * 100 if ist > 0.1 else None,
+                               abw_modell=(k_mod - ist) / ist * 100 if k_mod is not None and ist > 0.1 else None))
+        g = [z["abw"] for z in zeilen if z["abw"] is not None]
+        gm = [z["abw_modell"] for z in zeilen if z["abw_modell"] is not None]
+        wm = next((x for x in m["wps"] if x["entity"] == w["entity"]), {})
+        try:
+            kr = kruemmung(wm)
+        except Exception:  # noqa: BLE001
+            kr = None
+        out.append(dict(name=w["name"], zeilen=zeilen, mittel=sum(g) / len(g) if g else None,
+                        mittel_modell=sum(gm) / len(gm) if gm else None, bereiche=nach_temperatur(wm), kruemmung=kr))
+    return out
+
+
+def kruemmung(w):
+    """Vergleich mit einer gekrümmten Kurve a + b·x + c·x² (x = Grad unter der Heizgrenze): dict(r2_linear, r2_gekruemmt, c)
+    oder None. Deutlich besseres R² mit c > 0 heisst: bei Kälte steigt der Verbrauch stärker als linear."""
+    import numpy as np
+    m = w.get("modell")
+    paare = [(tp, k) for _, tp, k in w.get("paare") or [] if tp is not None and k is not None and k >= 0]
+    if not m or len(paare) < MIN_TAGE:
+        return None
+    med = sorted(k for _, k in paare)[len(paare) // 2]
+    paare = [(tp, k) for tp, k in paare if k <= max(5 * med, med + 20)]
+    x = np.array([max(0.0, m["grenze"] - tp) for tp, _ in paare])
+    y = np.array([k for _, k in paare])
+    if len(set(np.round(x, 1))) < 4:
+        return None
+    c2, b2, a2 = np.polyfit(x, y, 2)
+    sst = float(((y - y.mean()) ** 2).sum())
+    sse = float(((y - (a2 + b2 * x + c2 * x * x)) ** 2).sum())
+    r2q = 1 - sse / sst if sst > 1e-9 else 0.0
+    besser = (r2q - m["r2"]) / (1 - m["r2"]) if m["r2"] < 1 - 1e-9 else 0.0   # Anteil des Restfehlers, den die Kurve erklärt
+    return dict(r2_linear=m["r2"], r2_gekruemmt=r2q, c=float(c2), besser=besser,
+                deutlich=besser >= 0.25 and r2q - m["r2"] >= 0.005)
