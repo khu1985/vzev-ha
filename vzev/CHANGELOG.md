@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.3
+
+- Primeo-Tarife 2027 korrigiert: Die Konzessionsabgabe Region Basel (4.1 %) gilt laut Preisblatt nur auf die Netznutzung (ohne SDL) und die Messung, nicht auf Energie und Bundesabgaben. Richtig sind Netzstrom HT 0.338546 und NT 0.272706 CHF/kWh (bisher 0.346036 / 0.279642); der Grundpreis pro Zähler bleibt 8.25. Die Seite «Tarife» bietet die Korrektur mit einem Knopf an, wenn noch die alten Werte eingetragen sind. Die dynamischen Preise rechnete die App schon richtig.
+
 ## 0.24.2
 
 - Batteriesteuerung: nach Mitternacht nicht mehr billig entladen. Bis 18 Uhr kennt die App nur die Preise bis Mitternacht; was dann in der Batterie wäre, hat sie als «übrig» auf die günstigen Morgenstunden verteilt (z. B. ab 06:15 zu 9.6 Rp.). Energie am Ende des Plans dient jetzt dem nächsten Tag – entladen wird auch mit ihr nur, wo der Preis über Ladepreis ÷ Wirkungsgrad + Verschleiss liegt.

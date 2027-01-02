@@ -10,7 +10,7 @@ und getrennt ausgewiesenem Netzstrom aus dem Batteriespeicher.
 
 1. **Einstellungen → Betreiber und Rechnungen:** Name, Adresse, Bank und IBAN (erscheinen auf den Rechnungen und im QR-Einzahlungsschein), vZEV-Start, Zahlungsfrist.
 2. **Einstellungen → Zähler:** die fünf Primeo-Messpunkte (1. OG, 2. OG, Allgemein, Netzbezug PV-Anlage, Produktion), die Energie-Sensoren in Home Assistant und – falls vorhanden – die Wärmepumpen am Allgemeinzähler.
-3. **Tarife:** Solarpreis, Netzstrom HT/NT, Rücklieferung und Grundpreis, jeweils mit «Gültig ab». Neue Preise (z. B. ab 01.01.2027) als neue Zeile eintragen, die alten bleiben für frühere Monate gültig. Für Jahre mit hinterlegtem Primeo-Preisblatt (2027) zeigt die Seite die berechneten Werte (Kundengruppe Basis, Primeo Standard, inkl. Konzession und MWST) und trägt sie mit «Übernehmen» ein. Die Rücklieferung publiziert Primeo separat pro Quartal; sie bleibt von Hand einzutragen.
+3. **Tarife:** Solarpreis, Netzstrom HT/NT, Rücklieferung und Grundpreis, jeweils mit «Gültig ab». Neue Preise (z. B. ab 01.01.2027) als neue Zeile eintragen, die alten bleiben für frühere Monate gültig. Für Jahre mit hinterlegtem Primeo-Preisblatt (2027) zeigt die Seite die berechneten Werte (Kundengruppe Basis, Primeo Standard, inkl. MWST und Konzessionsabgabe – diese nur auf Netznutzung ohne SDL und auf Messung, wie im Preisblatt) und trägt sie mit «Übernehmen» ein; weichen eingetragene Werte am selben Datum ab, bietet sie die Korrektur an. Die Rücklieferung publiziert Primeo separat pro Quartal; sie bleibt von Hand einzutragen.
 4. **Mieter:** Mietverhältnisse mit Vorname, Nachname und Von/Bis.
 5. **Daten importieren:** Lastgänge aller Zähler aus dem Primeo-Kundenportal (.xlsx) und den Wallbox-Export (.csv) hochladen.
 

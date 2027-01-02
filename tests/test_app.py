@@ -880,13 +880,18 @@ def test_primeo_preisblatt_2027(app):
     import seiten
     from datetime import date
     pb = seiten.preisblatt(2027)
-    assert (pb["ht"], pb["nt"], pb["grundpreis"]) == (0.346036, 0.279642, 8.25)
+    assert (pb["ht"], pb["nt"], pb["grundpreis"]) == (0.338546, 0.272706, 8.25)
+    # Konzessionsabgabe nur auf Netznutzung und Messung: alte, zu hohe Werte werden zur Korrektur angeboten
+    alt = {"tarife": {"netz": [{"ab": "2027-01-01", "ht": 0.346036, "nt": 0.279642}]}}
+    assert seiten.preisblatt_offen(alt, date(2027, 1, 2))["korrektur"]["ht"] == 0.346036
+    assert seiten.preisblatt_offen({"tarife": {"netz": [{"ab": "2027-01-01", "ht": 0.338546, "nt": 0.272706}]}}, date(2027, 1, 2)) is None
     cfg = server.config()
     if seiten.preisblatt_offen(cfg, date(2027, 1, 1)) is None:
         return   # ein früherer Test hat 2027 schon eingetragen
     h = c.get("/tarife").get_data(as_text=True)
     if date.today() >= date(2026, 11, 1):
-        assert "Neue Primeo-Tarife ab 01.01.2027" in h and "0.346036" in h
+        assert "Primeo-Tarife ab 01.01.2027" in h or "korrigieren" in h
+        assert "0.338546" in h
     r = c.post("/tarife?teil=preisblatt")
     if date.today() < date(2026, 11, 1):
         return
@@ -894,10 +899,11 @@ def test_primeo_preisblatt_2027(app):
     assert "übernommen" in unquote(r.headers["Location"])
     t = server.config()["tarife"]
     n27 = [e for e in t["netz"] if str(e["ab"]) == "2027-01-01"]
-    assert n27 and n27[0]["ht"] == 0.346036 and n27[0]["nt"] == 0.279642
+    assert n27 and n27[0]["ht"] == 0.338546 and n27[0]["nt"] == 0.272706
     assert any(str(e["ab"]) == "2027-01-01" and e["chf"] == 8.25 for e in t["grundpreis_zaehler"])
     assert any(str(e["ab"]) == "2027-01-01" for e in t["solar"])
-    assert "Neue Primeo-Tarife" not in c.get("/tarife").get_data(as_text=True)
+    h = c.get("/tarife").get_data(as_text=True)
+    assert "Neue Primeo-Tarife" not in h and "korrigieren" not in h
 
 
 def test_tarif_erinnerung_im_januar():

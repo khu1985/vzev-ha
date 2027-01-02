@@ -380,8 +380,9 @@ TARIF_ARTEN = [
 ]
 
 # Primeo-Preisblätter, Kundengruppe Basis, Primeo Standard, Region Basel (Rp./kWh bzw. Fr./Monat, ohne MWST).
-# Netzstrom = (Energie + Netznutzung + SDL + Stromreserve + Solidarisierte Kosten + Netzzuschlag) × Konzession × MWST.
-# Grundpreis pro Zähler = (Grundpreis + 4 Messstellen × Messung) × Konzession × MWST / 3 Zähler – wie bisher.
+# Konzessionsabgabe Region Basel: Prozent «auf Netznutzung ohne SDL und auf Messung» (Preisblatt, Abgaben).
+# Netzstrom = (Energie + Netznutzung × (1 + Konzession) + SDL + Stromreserve + Solidarisierte Kosten + Netzzuschlag) × MWST.
+# Grundpreis pro Zähler = (Grundpreis + 4 Messstellen × Messung) × (1 + Konzession) × MWST / 3 Zähler.
 PREISBLAETTER = {
     2027: dict(quelle="Primeo Strompreise 2027, Kundengruppe Basis, Primeo Standard, Region Basel",
                energie=(14.05, 12.80), netz=(13.85, 9.20), sdl=0.19, reserve=0.17, solidarisiert=0.19, netzzuschlag=2.30,
@@ -394,12 +395,12 @@ def preisblatt(jahr):
     p = PREISBLAETTER.get(jahr)
     if not p:
         return None
-    f = (1 + p["konzession"] / 100) * (1 + p["mwst"] / 100)
+    k, m = 1 + p["konzession"] / 100, 1 + p["mwst"] / 100
     zusatz = p["sdl"] + p["reserve"] + p["solidarisiert"] + p["netzzuschlag"]
     return dict(quelle=p["quelle"], ab=date(jahr, 1, 1),
-                ht=round((p["energie"][0] + p["netz"][0] + zusatz) * f / 100, 6),
-                nt=round((p["energie"][1] + p["netz"][1] + zusatz) * f / 100, 6),
-                grundpreis=round((p["grundpreis"] + 4 * p["messung"]) * f / 3, 2))
+                ht=round((p["energie"][0] + p["netz"][0] * k + zusatz) * m / 100, 6),
+                nt=round((p["energie"][1] + p["netz"][1] * k + zusatz) * m / 100, 6),
+                grundpreis=round((p["grundpreis"] + 4 * p["messung"]) * k * m / 3, 2))
 
 
 def preisblatt_offen(cfg, heute=None):
@@ -408,13 +409,22 @@ def preisblatt_offen(cfg, heute=None):
     tar = cfg.get("tarife") or {}
     for jahr in ([heute.year + 1] if heute.month >= 11 else []) + [heute.year]:
         pb = preisblatt(jahr)
-        if pb and not any(pd.Timestamp(str(t.get("ab"))) >= pd.Timestamp(pb["ab"]) for t in tar.get("netz") or []):
+        if not pb:
+            continue
+        netz = tar.get("netz") or []
+        if not any(pd.Timestamp(str(t.get("ab"))) >= pd.Timestamp(pb["ab"]) for t in netz):
             return pb
+        # schon eingetragen, aber mit anderen Werten am selben Datum (z. B. die zu hohen Werte aus 0.21.0): korrigieren anbieten
+        gleich = [t for t in netz if pd.Timestamp(str(t.get("ab"))) == pd.Timestamp(pb["ab"])]
+        if gleich and (abs(float(gleich[0].get("ht", 0)) - pb["ht"]) > 1e-6 or abs(float(gleich[0].get("nt", 0)) - pb["nt"]) > 1e-6):
+            return dict(pb, korrektur=dict(ht=float(gleich[0].get("ht", 0)), nt=float(gleich[0].get("nt", 0))))
     return None
 
 
-PREISBLATT_KARTE = """{% if pb %}<div class="card" style="border-color:var(--warn)"><h2>Neue Primeo-Tarife ab {{ pb.ab.strftime('%d.%m.%Y') }}</h2>
-<p>Aus dem Preisblatt ({{ pb.quelle }}), inkl. Konzessionsabgabe und MWST:</p>
+PREISBLATT_KARTE = """{% if pb %}<div class="card" style="border-color:var(--warn)"><h2>{{ 'Tarife ab ' ~ pb.ab.strftime('%d.%m.%Y') ~ ' korrigieren' if pb.korrektur else 'Neue Primeo-Tarife ab ' ~ pb.ab.strftime('%d.%m.%Y') }}</h2>
+{% if pb.korrektur %}<p>Eingetragen sind {{ '%.6f'|format(pb.korrektur.ht) }} / {{ '%.6f'|format(pb.korrektur.nt) }}. Die Konzessionsabgabe gilt laut Preisblatt nur auf
+die Netznutzung (ohne SDL) und die Messung, nicht auf den ganzen Preis – richtig sind:</p>{% endif %}
+<p>Aus dem Preisblatt ({{ pb.quelle }}), inkl. Konzessionsabgabe (auf Netznutzung und Messung) und MWST:</p>
 <table><tr><th class="l">Tarif</th><th>Wert</th></tr>
 <tr><td class="l">Netzstrom HT</td><td>{{ '%.6f'|format(pb.ht) }} CHF/kWh</td></tr>
 <tr><td class="l">Netzstrom NT</td><td>{{ '%.6f'|format(pb.nt) }} CHF/kWh</td></tr>
