@@ -18,8 +18,7 @@ log = logging.getLogger("vzev")
 API = "https://api.open-meteo.com/v1/forecast"
 GAMMA = -0.004          # Leistungsänderung pro Kelvin Zelltemperatur über 25 °C
 ZELL_ANSTIEG = 0.03     # Zelltemperatur ≈ Luft + 0.03 K pro W/m²
-QUELLEN = {"solcast": "Solcast", "eigen": "eigenes Modell", "kombiniert": "Solcast + eigenes Modell für Flächen, die nicht in Solcast sind",
-           "mittel": "Mittel aus Solcast und eigenem Modell"}
+QUELLEN = {"solcast": "Solcast", "eigen": "eigenes Modell (alle Flächen)", "mittel": "Mittel aus Solcast und eigenem Modell"}
 _STATUS = {"status": "noch nicht abgerufen", "fehler": None}
 
 
@@ -29,7 +28,7 @@ def einstellungen(cfg):
     for f in a.get("flaechen") or []:
         try:
             fl.append(dict(name=str(f.get("name") or f"Fläche {len(fl) + 1}"), kwp=float(f["kwp"]), neigung=float(f["neigung"]),
-                           ausrichtung=float(f["ausrichtung"]), solcast=bool(f.get("solcast"))))
+                           ausrichtung=float(f["ausrichtung"])))
         except (KeyError, TypeError, ValueError):
             continue
     return dict(flaechen=fl, wechselrichter_kw=float(a.get("wechselrichter_kw") or 0) or None,
@@ -40,7 +39,7 @@ def einstellungen(cfg):
 
 def init(db):
     with db() as c:
-        for t in ("pvmodell", "pvmodell_vortag", "pvmodell_rest"):
+        for t in ("pvmodell", "pvmodell_vortag"):
             c.execute(f"""CREATE TABLE IF NOT EXISTS {t} (periode TEXT PRIMARY KEY, minuten INTEGER,
                 kw REAL, kw10 REAL, kw90 REAL, stand TEXT)""")
 
@@ -101,8 +100,6 @@ def abrufen(collector, cfg, jetzt=None):
         for i, f in enumerate(e["flaechen"]):
             werte[i], dauer = _abfragen(lat, lon, f)
         reihe = leistung(e["flaechen"], werte, e["wechselrichter_kw"], e["verluste_prozent"])
-        rest_idx = [i for i, f in enumerate(e["flaechen"]) if not f["solcast"]]
-        rest = leistung([e["flaechen"][i] for i in rest_idx], {k: werte[i] for k, i in enumerate(rest_idx)}, None, e["verluste_prozent"])
     except Exception as ex:  # noqa: BLE001
         _STATUS.update(fehler=str(ex))
         log.debug("Eigene PV-Prognose: %s", ex)
@@ -114,8 +111,6 @@ def abrufen(collector, cfg, jetzt=None):
     with collector._db() as c:
         c.executemany("INSERT OR REPLACE INTO pvmodell VALUES (?, ?, ?, ?, ?, ?)", zeilen)
         c.executemany("INSERT OR REPLACE INTO pvmodell_vortag VALUES (?, ?, ?, ?, ?, ?)", vortag)
-        c.executemany("INSERT OR REPLACE INTO pvmodell_rest VALUES (?, ?, ?, ?, ?, ?)",
-                      [(t.isoformat(timespec="minutes"), dauer, kw, kw, kw, stand) for t, kw in rest if t.date() >= jetzt.date()])
     tage = sorted({z[0][:10] for z in zeilen})
     _STATUS.update(status=f"{len(zeilen)} Perioden für {len(e['flaechen'])} Fläche(n), bis {date.fromisoformat(tage[-1]):%d.%m.%Y} · {jetzt:%H:%M}"
                    if tage else "Open-Meteo ohne Werte", fehler=None)
@@ -162,12 +157,6 @@ def _viertel(zeilen):
     return q
 
 
-def _deckeln(zeilen, grenze):
-    if not grenze:
-        return zeilen
-    return [(t, m, min(kw, grenze), min(k10, grenze), min(k90, grenze)) for t, m, kw, k10, k90 in zeilen]
-
-
 def tag(db, cfg, d, quelle=None):
     """PV-Prognose eines Tages nach gewählter Quelle: [(zeit, minuten, kw, kw10, kw90)] – für Batterieplan und Diagramm."""
     import prognose as pg
@@ -183,14 +172,6 @@ def tag(db, cfg, d, quelle=None):
     eigen = _skaliert(pg.tag(db, d, "pvmodell"), f.get("eigen"))
     if quelle == "eigen" or not roh:
         return eigen or roh
-    if quelle == "kombiniert":
-        # Solcast (ungeeicht, deckt nur seine Flächen) + eigenes Modell nur für die Flächen, die nicht in Solcast sind
-        rest = _skaliert(pg.tag(db, d, "pvmodell_rest"), f.get("eigen"))
-        sq, rq = _viertel(roh), _viertel(rest)
-        null = (0.0, 0.0, 0.0)
-        out = [(t, 15, sq.get(t, null)[0] + rq.get(t, null)[0], sq.get(t, null)[1] + rq.get(t, null)[0],
-                sq.get(t, null)[2] + rq.get(t, null)[0]) for t in sorted(set(sq) | set(rq))]
-        return _deckeln(out, e["wechselrichter_kw"])
     # Mittel
     sq, eq = _viertel(_skaliert(roh, f.get("solcast"))), _viertel(eigen)
     out = []

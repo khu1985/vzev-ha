@@ -242,13 +242,12 @@ Die Tabelle nach Temperatur zeigt, ob die Gerade passt: Liegt das Modell bei Kä
 <form method="post" action="prognose?teil=pvanlage">
 <p class="muted">Eigene Prognose aus der Einstrahlungsvorhersage von Open-Meteo, für jede Dachfläche. Ausrichtung wie auf sonnendach.ch: 0° = Süden, +90° = Westen, −90° = Osten, 180° = Norden.
 Standort aus Home Assistant. {{ pva.st.status }}{% if pva.st.fehler %} · <b>Fehler:</b> {{ pva.st.fehler }}{% endif %}</p>
-<div class="scroll"><table class="form"><tr><th class="l">Fläche</th><th>kWp</th><th>Neigung °</th><th>Ausrichtung °</th><th>in Solcast</th></tr>
+<div class="scroll"><table class="form"><tr><th class="l">Fläche</th><th>kWp</th><th>Neigung °</th><th>Ausrichtung °</th></tr>
 {% for i in range(4) %}{% set f = pva.e.flaechen[i] if i < pva.e.flaechen|length else none %}
 <tr><td class="l"><input aria-label="Name Fläche {{ i + 1 }}" name="name{{ i }}" value="{{ f.name if f else '' }}" placeholder="z. B. Dach Nordwest" style="width:170px"></td>
 <td><input aria-label="kWp Fläche {{ i + 1 }}" name="kwp{{ i }}" value="{{ '%g'|format(f.kwp) if f else '' }}" style="width:70px"></td>
 <td><input aria-label="Neigung Fläche {{ i + 1 }}" name="neigung{{ i }}" value="{{ '%g'|format(f.neigung) if f else '' }}" style="width:60px"></td>
-<td><input aria-label="Ausrichtung Fläche {{ i + 1 }}" name="ausrichtung{{ i }}" value="{{ '%g'|format(f.ausrichtung) if f else '' }}" style="width:60px"></td>
-<td><input type="checkbox" aria-label="Fläche {{ i + 1 }} in Solcast" name="solcast{{ i }}" value="1" {{ 'checked' if f and f.solcast }}></td></tr>{% endfor %}
+<td><input aria-label="Ausrichtung Fläche {{ i + 1 }}" name="ausrichtung{{ i }}" value="{{ '%g'|format(f.ausrichtung) if f else '' }}" style="width:60px"></td></tr>{% endfor %}
 </table></div>
 <table class="form">
 <tr><td class="l">Wechselrichter</td><td class="l"><input aria-label="Wechselrichter kW" name="wechselrichter_kw" value="{{ '%g'|format(pva.e.wechselrichter_kw) if pva.e.wechselrichter_kw else '' }}" style="width:70px"> kW AC <span class="muted">höchste Leistung, die die Prognose liefert</span></td></tr>
@@ -490,7 +489,7 @@ def seite():
                 if not (request.form.get(f"kwp{i}") or "").strip():
                     continue
                 f = dict(name=(request.form.get(f"name{i}") or "").strip() or f"Fläche {i + 1}", kwp=zahl(f"kwp{i}"),
-                         neigung=zahl(f"neigung{i}"), ausrichtung=zahl(f"ausrichtung{i}"), solcast=bool(request.form.get(f"solcast{i}")))
+                         neigung=zahl(f"neigung{i}"), ausrichtung=zahl(f"ausrichtung{i}"))
                 if not (0 < f["kwp"] <= 1000 and 0 <= f["neigung"] <= 90 and -180 <= f["ausrichtung"] <= 180):
                     raise ValueError
                 fl.append(f)
@@ -597,7 +596,7 @@ def seite():
                 p50 = sum(k * m / 60 for _, m, k, _, _ in z)
                 p10 = sum(k * m / 60 for _, m, _, k, _ in z)
                 p90 = sum(k * m / 60 for _, m, _, _, k in z)
-                kpis.append(dict(t=lab, v=f"{p50:.1f}", e="kWh", s=f"{pvmodell.QUELLEN[pe['quelle']].split(' für')[0]}"
+                kpis.append(dict(t=lab, v=f"{p50:.1f}", e="kWh", s=f"{pvmodell.QUELLEN[pe['quelle']]}"
                                  + (f" · Band {p10:.1f}–{p90:.1f} kWh" if p90 - p10 > 0.05 else "")))
         elif dd in summen:
             p50, p10, p90 = summen[dd]

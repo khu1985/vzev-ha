@@ -4,7 +4,7 @@
 
 - Eigene PV-Prognose: Dachflächen mit kWp, Neigung und Ausrichtung eintragen (Karte «PV-Anlage und eigenes Modell» auf der Seite «Prognose»). Die App holt stündlich die Einstrahlungsvorhersage von Open-Meteo für jede Fläche (Viertelstunden, Standort aus Home Assistant) und rechnet daraus die Leistung – mit Verlusten, Temperatur und Grenze des Wechselrichters. Im Diagramm gepunktet neben Solcast.
 - Kalibrierung: Faktor gemessen ÷ Prognose vom Vortag der letzten 30 Tage (ab 5 Tagen), für Solcast und das eigene Modell getrennt, abschaltbar.
-- Wahl der Quelle für Batterieplan und Kennzahlen: Solcast, eigenes Modell, Mittel aus beiden oder «kombiniert» – Solcast für die Flächen darin und das eigene Modell für die übrigen (z. B. wenn Solcast nur eine Ausrichtung erlaubt).
+- Wahl der Quelle für Batterieplan und Kennzahlen: Solcast, eigenes Modell (alle Flächen) oder Mittel aus beiden. Das eigene Modell rechnet immer mit allen Flächen und wird in der Trefferquote gegen Solcast verglichen.
 - Trefferquote PV mit dem eigenen Modell als zusätzliche Spalte und den Kalibrierfaktoren.
 
 ## 0.27.6

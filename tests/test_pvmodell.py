@@ -6,8 +6,8 @@ from datetime import date, datetime, timedelta
 import prognose as pg
 import pvmodell as P
 
-FL = [dict(name="NW", kwp=23.28, neigung=16, ausrichtung=128, solcast=True),
-      dict(name="SO", kwp=6.79, neigung=69, ausrichtung=-52, solcast=False)]
+FL = [dict(name="NW", kwp=23.28, neigung=16, ausrichtung=128),
+      dict(name="SO", kwp=6.79, neigung=69, ausrichtung=-52)]
 
 
 def test_leistung():
@@ -53,13 +53,11 @@ def test_kalibrierung_und_quellen(tmp_path):
         for h in range(10, 14):   # heute
             c.execute("INSERT INTO prognose VALUES (?, 60, 6.25, 5, 7, 'x')", (f"{heute}T{h:02d}:00",))
             c.execute("INSERT INTO pvmodell VALUES (?, 60, 4, 4, 4, 'x')", (f"{heute}T{h:02d}:00",))
-            c.execute("INSERT INTO pvmodell_rest VALUES (?, 60, 1, 1, 1, 'x')", (f"{heute}T{h:02d}:00",))
     f = P.faktoren(db, cfg, heute)
     assert abs(f["solcast"] - 0.8) < 1e-6 and abs(f["eigen"] - 1.25) < 1e-6
     kwh = lambda z: sum(k * m / 60 for _, m, k, _, _ in z)
     assert abs(kwh(P.tag(db, cfg, heute, "eigen")) - 20) < 0.01          # 16 × 1.25
     assert abs(kwh(P.tag(db, cfg, heute, "solcast")) - 20) < 0.01        # 25 × 0.8
     assert abs(kwh(P.tag(db, cfg, heute, "mittel")) - 20) < 0.01
-    assert abs(kwh(P.tag(db, cfg, heute, "kombiniert")) - (25 + 4 * 1.25)) < 0.01   # Solcast roh + Rest geeicht
     ohne = dict(cfg, pv_anlage={})
     assert abs(kwh(P.tag(db, ohne, heute)) - 25) < 0.01                  # ohne Flächen: Solcast wie bisher

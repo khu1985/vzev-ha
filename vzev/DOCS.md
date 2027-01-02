@@ -298,9 +298,9 @@ erhalten «403». Lokal zum Entwickeln (ohne `SUPERVISOR_TOKEN`) ist sie offen.
 
 ### Eigene PV-Prognose
 
-Unter **Prognose → PV-Anlage und eigenes Modell** die Dachflächen eintragen: kWp, Neigung und Ausrichtung (wie auf sonnendach.ch: 0° = Süden, +90° = Westen, −90° = Osten) sowie, ob die Fläche in Solcast erfasst ist. Die App holt stündlich die Einstrahlung von Open-Meteo für jede Fläche und rechnet die Leistung (Verluste, Zelltemperatur, Grenze des Wechselrichters). Der Standort kommt aus Home Assistant.
+Unter **Prognose → PV-Anlage und eigenes Modell** die Dachflächen eintragen: kWp, Neigung und Ausrichtung (wie auf sonnendach.ch: 0° = Süden, +90° = Westen, −90° = Osten). Die App holt stündlich die Einstrahlung von Open-Meteo für jede Fläche und rechnet die Leistung (Verluste, Zelltemperatur, Grenze des Wechselrichters). Der Standort kommt aus Home Assistant.
 
-Die Quelle für Batterieplan und Kennzahlen ist wählbar: Solcast, eigenes Modell, Mittel oder «kombiniert» (Solcast für seine Flächen, eigenes Modell für die übrigen). Mit «kalibrieren» gleicht ein Faktor aus den letzten 30 Tagen (gemessen ÷ Prognose vom Vortag) systematische Abweichungen aus. Die Trefferquote zeigt Solcast und das eigene Modell nebeneinander.
+Die Quelle für Batterieplan und Kennzahlen ist wählbar: Solcast, eigenes Modell (alle Flächen) oder Mittel aus beiden. Mit «kalibrieren» gleicht ein Faktor aus den letzten 30 Tagen (gemessen ÷ Prognose vom Vortag) systematische Abweichungen aus. Die Trefferquote zeigt Solcast und das eigene Modell nebeneinander.
 
 ## Batteriesteuerung (dynamischer Tarif)
 
