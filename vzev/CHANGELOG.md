@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.2
+
+- Die Auswertung «mit gegen ohne Steuerung» ist ganz entfernt. Neu liegt eine Grundlage für den Tarifvergleich «dynamisch gegen HT/NT» bereit (tatsächlicher Netzbezug zu beiden Tarifen bewertet), vorerst ohne Anzeige – für die spätere Auswertung und Abrechnung.
+- Prognose, Diagramm «Batterie»: kW-Achse fest bis ±10 kW, damit das Entladen gut sichtbar ist. Grössere Balken (Netzladung nachts) werden bei 10 kW abgeschnitten, mit zwei Strichen markiert und mit dem tatsächlichen Wert beschriftet.
+
 ## 0.27.1
 
 - Batterie: Karte «Was bringt die Steuerung?» wieder entfernt – die Auswertung der Steuerung kommt später in Auswertung und Abrechnung. Die Berechnung (batteriebilanz.py) bleibt dafür erhalten.

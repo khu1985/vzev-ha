@@ -265,20 +265,19 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'
 
 
-def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None, ist_kw=()):
+def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None, ist_kw=(), grenze_kw=10.0):
     """Batterie über einen Tag. Links kW: geplantes Laden (+) / Entladen (−) schraffiert, tatsächliches ausgefüllt.
     Rechts %: SOC geplant gestrichelt, tatsächlich durchgezogen, Ziel-SOC (Backup) als Treppe.
     plan = [(minute, soc_vorher, soc_nachher, netz_kwh)]; soc_ist = [(minute, %)]; ziel = [(von, bis, %)];
-    ist_kw = [(minute, kW)] aus dem gemessenen Ladestand."""
+    ist_kw = [(minute, kW)] aus dem gemessenen Ladestand. Die kW-Achse geht bis ±grenze_kw, damit das Entladen sichtbar
+    bleibt; grössere Balken (Netzladung nachts) werden abgeschnitten, mit zwei Strichen markiert und beschriftet."""
     if not plan and not soc_ist:
         return '<p class="muted">Für diesen Tag gibt es keinen Batterieplan und keine gemessenen Werte.</p>'
     kw = [(m, (b - a) / 100 * kapazitaet * 4, n * 4) for m, a, b, n in plan]
-    alle = [k for _, k, _ in kw] + [n for _, _, n in kw] + [k for _, k in ist_kw]
-    lo, hi_ = min(alle + [0]), max(alle + [0.5])
-    ticks = _ticks(max(hi_, -lo) * 1.08)
-    top = ticks[-1]
-    bot = -top if lo < 0 else 0
-    links, rechts, unten, oben, breite = 52, 52, 26, 24, 1000
+    top = float(grenze_kw)
+    bot = -top
+    ticks = [0.0, top / 2, top]
+    links, rechts, unten, oben, breite = 52, 52, 40, 24, 1000
     pw, ph = breite - links - rechts, hoehe - unten - oben
     x = lambda m: links + m / 1440 * pw
     y = lambda v: oben + (top - v) / (top - bot) * ph
@@ -301,8 +300,13 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
         t.append(f'<text x="{x(h * 60):.1f}" y="{hoehe - 8}" text-anchor="middle" class="ax">{h:02d}</text>')
     w = x(15) - x(0)
 
+    gekappt = []   # (minute, wert) abgeschnittener Balken – für Bruchstriche und Beschriftung
+
     def balken(m, v, fill, rand, breite_anteil=1.0, versatz=0.0):
         x0 = x(m) + w * versatz + 0.5
+        if abs(v) > top:
+            gekappt.append((m, v))
+            v = top if v > 0 else -top
         y0, y1 = (y(v), y(0)) if v >= 0 else (y(0), y(v))
         t.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{w * breite_anteil - 1:.1f}" height="{max(y1 - y0, 0):.1f}" fill="{fill}"'
                  + (f' stroke="{rand}" stroke-width="0.6"' if rand else "") + "/>")
@@ -317,6 +321,24 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
         if abs(k) > 0.02:
             balken(m, k, FARBEN["rueck"] if k > 0 else FARBEN["uebrige"], "", 0.5, 0.25)
     t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="#8A948E" stroke-width="1"/>')
+    if gekappt:   # Bruchstriche in jedem abgeschnittenen Balken, Zahl einmal pro zusammenhängender Gruppe (grösster Wert)
+        for m in sorted({m for m, _ in gekappt}):
+            for dy in (0, 5):
+                yy = y(top * 0.82) + dy if any(v > 0 for mm, v in gekappt if mm == m) else y(-top * 0.82) - dy
+                t.append(f'<line x1="{x(m) - 0.5:.1f}" x2="{x(m) + w + 0.5:.1f}" y1="{yy + 2:.1f}" y2="{yy - 2:.1f}" stroke="var(--card, #fff)" stroke-width="2.2"/>')
+        gruppen, akt = [], []
+        for m, v in sorted(gekappt):
+            if akt and m - akt[-1][0] > 15:
+                gruppen.append(akt)
+                akt = []
+            akt.append((m, v))
+        gruppen.append(akt)
+        for g in gruppen:
+            gross = max(g, key=lambda p: abs(p[1]))
+            mitte = (g[0][0] + g[-1][0] + 15) / 2
+            ytxt = oben - 4 if gross[1] > 0 else oben + ph + 12
+            t.append(f'<text x="{x(mitte):.1f}" y="{ytxt:.1f}" text-anchor="middle" class="ax" style="font-size:11px">'
+                     f'{"bis " if len({round(abs(v), 1) for _, v in g}) > 1 else ""}{_zahl(abs(gross[1]), 1)} kW</text>')
     if ziel:
         d = ""
         for i, (a, b, v) in enumerate(ziel):
