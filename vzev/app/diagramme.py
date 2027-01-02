@@ -169,13 +169,14 @@ def balken_h(zeilen, einheit):
     return "".join(out)
 
 
-def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280, jetzt=None):
+def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280, jetzt=None, verbrauch_ist=()):
     """Ein Tag in kW (links) und Rp./kWh (rechts).
     pv = [(minute, minuten, kw50, kw10, kw90)] Prognose mit Bandbreite; gemessen/verbrauch = [(minute, kw)];
+    verbrauch = Prognose (gestrichelt), verbrauch_ist = gemessen (durchgezogen);
     preis = [(minute, rp)] als Treppe; fenster = [(von_minute, bis_minute)] als grüne Fläche; jetzt = Minute."""
     if not pv and not gemessen:
         return '<p class="muted">Für diesen Tag gibt es noch keine Prognose.</p>'
-    kw_max = max([p[4] for p in pv] + [w for _, w in gemessen] + [w for _, w in verbrauch] + [0.5])
+    kw_max = max([p[4] for p in pv] + [w for _, w in gemessen] + [w for _, w in verbrauch] + [w for _, w in verbrauch_ist] + [0.5])
     ticks = _ticks(kw_max * 1.08)
     hi = ticks[-1]
     rp_max = max([w for _, w in preis] + [1])
@@ -210,7 +211,10 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
                  f'stroke="{FARBEN["solar"]}" stroke-width="2" stroke-dasharray="6 4"/>')
     if verbrauch:
         t.append(f'<polyline points="{" ".join(f"{x(m + 7.5):.1f},{y(k):.1f}" for m, k in verbrauch)}" fill="none" '
-                 f'stroke="{FARBEN["netz"]}" stroke-width="1.6" opacity="0.85"/>')
+                 f'stroke="{FARBEN["netz"]}" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.9"/>')
+    if verbrauch_ist:
+        t.append(f'<polyline points="{" ".join(f"{x(m + 7.5):.1f},{y(k):.1f}" for m, k in verbrauch_ist)}" fill="none" '
+                 f'stroke="{FARBEN["netz"]}" stroke-width="2.4" stroke-linejoin="round"/>')
     if gemessen:
         t.append(f'<polyline points="{" ".join(f"{x(m + 7.5):.1f},{y(k):.1f}" for m, k in gemessen)}" fill="none" '
                  f'stroke="{FARBEN["solar"]}" stroke-width="2.4" stroke-linejoin="round"/>')
@@ -227,7 +231,7 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     for m, d, k50, k10, k90 in pv:
         for q in range(int(m), int(m + d), 15):
             pvq[q] = (k50, k10, k90)
-    gq, vq, pq = dict(gemessen), dict(verbrauch), {}
+    gq, vq, viq, pq = dict(gemessen), dict(verbrauch), dict(verbrauch_ist), {}
     for i, (m, v) in enumerate(preis):
         m2 = preis[i + 1][0] if i + 1 < len(preis) else m + 15
         for q in range(int(m), int(m2), 15):
@@ -238,9 +242,11 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
             k50, k10, k90 = pvq[q]
             zeilen.append(f"Prognose: {_zahl(k50, 2)} kW ({_zahl(k10, 2)}–{_zahl(k90, 2)})")
         if q in gq:
-            zeilen.append(f"Gemessen: {_zahl(gq[q], 2)} kW")
+            zeilen.append(f"PV gemessen: {_zahl(gq[q], 2)} kW")
         if q in vq:
-            zeilen.append(f"Erwarteter Verbrauch: {_zahl(vq[q], 2)} kW")
+            zeilen.append(f"Verbrauch Prognose: {_zahl(vq[q], 2)} kW")
+        if q in viq:
+            zeilen.append(f"Verbrauch gemessen: {_zahl(viq[q], 2)} kW")
         if q in pq:
             zeilen.append(f"Endpreis: {_zahl(pq[q], 1)} Rp./kWh")
         if len(zeilen) > 1:
@@ -248,11 +254,100 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     t.append("</svg>")
     lg = [(FARBEN["solar"], "PV-Prognose (Band 10–90 %)", "dash")] if pv else []
     lg += [(FARBEN["solar"], "PV gemessen", "")] if gemessen else []
-    lg += [(FARBEN["netz"], "Erwarteter Verbrauch Haus", "")] if verbrauch else []
+    lg += [(FARBEN["netz"], "Verbrauch Prognose (inkl. Wärmepumpen)", "dash")] if verbrauch else []
+    lg += [(FARBEN["netz"], "Verbrauch gemessen", "")] if verbrauch_ist else []
     lg += [(FARBEN["uebrige"], "Endpreis dynamisch inkl. Konzession und MWST (rechts)", "")] if preis else []
     lg += [(FARBEN["rueck"], "Günstig aus dem Netz laden", "flaeche")] if fenster else []
     legende = "".join(
         f'<span class="lg"><i style="background:{f};{"opacity:.35;" if art == "flaeche" else ""}'
+        f'{"background:repeating-linear-gradient(90deg," + f + " 0 4px,transparent 4px 6px);" if art == "dash" else ""}"></i>{escape(n)}</span>'
+        for f, n, art in lg)
+    return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'
+
+
+def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None):
+    """Batterie über einen Tag: Laden (+) und Entladen (−) in kW als Balken pro Viertelstunde (links),
+    SOC geplant gestrichelt, SOC gemessen durchgezogen und Ziel-SOC (Backup) als Treppe in % (rechts).
+    plan = [(minute, soc_vorher, soc_nachher, netz_kwh)]; soc_ist = [(minute, %)]; ziel = [(von_minute, bis_minute, %)]."""
+    if not plan and not soc_ist:
+        return '<p class="muted">Für diesen Tag gibt es keinen Batterieplan und keine gemessenen Werte.</p>'
+    kw = [(m, (b - a) / 100 * kapazitaet * 4, n * 4) for m, a, b, n in plan]   # Änderung des Inhalts → kW, davon aus dem Netz
+    lo = min([k for _, k, _ in kw] + [0]); hi_ = max([k for _, k, _ in kw] + [n for _, _, n in kw] + [0.5])
+    ticks = _ticks(max(hi_, -lo) * 1.08)
+    top = ticks[-1]
+    bot = -top if lo < 0 else 0
+    links, rechts, unten, oben, breite = 52, 52, 26, 24, 1000
+    pw, ph = breite - links - rechts, hoehe - unten - oben
+    x = lambda m: links + m / 1440 * pw
+    y = lambda v: oben + (top - v) / (top - bot) * ph
+    yr = lambda v: oben + ph - v / 100 * ph
+    fokus = jetzt if jetzt is not None else (plan[0][0] if plan else 0)
+    t = [f'<svg class="chart"{_fokus(fokus, links, pw, breite)} viewBox="0 0 {breite} {hoehe}" role="img" aria-label="Batterie" style="width:100%;min-width:560px;height:auto">']
+    werte = [v for v in ticks] + ([-v for v in ticks[1:]] if bot < 0 else [])
+    for v in sorted(werte):
+        t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                 f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v, 1 if top < 5 else 0)}</text>')
+    for v in (0, 25, 50, 75, 100):
+        t.append(f'<text x="{breite - rechts + 8}" y="{yr(v) + 4:.1f}" class="ax">{v}</text>')
+    t.append(f'<text x="{links - 8}" y="11" text-anchor="end" class="ax" style="font-size:10px">kW</text>'
+             f'<text x="{breite - rechts + 8}" y="11" class="ax" style="font-size:10px">SOC %</text>')
+    for h in range(0, 25, 3):
+        t.append(f'<text x="{x(h * 60):.1f}" y="{hoehe - 8}" text-anchor="middle" class="ax">{h:02d}</text>')
+    w = x(15) - x(0) - 1
+    for m, k, n in kw:   # Balken: Laden grün (davon aus dem Netz blau), Entladen rot
+        if k >= 0:
+            t.append(f'<rect x="{x(m) + .5:.1f}" y="{y(k):.1f}" width="{w:.1f}" height="{y(0) - y(k):.1f}" fill="{FARBEN["rueck"]}" opacity="0.75"/>')
+            if n > 0.01:
+                nn = min(n, k) if k > 0 else n
+                t.append(f'<rect x="{x(m) + .5:.1f}" y="{y(nn):.1f}" width="{w:.1f}" height="{y(0) - y(nn):.1f}" fill="{FARBEN["netz"]}" opacity="0.85"/>')
+        else:
+            t.append(f'<rect x="{x(m) + .5:.1f}" y="{y(0):.1f}" width="{w:.1f}" height="{y(k) - y(0):.1f}" fill="{FARBEN["uebrige"]}" opacity="0.7"/>')
+    t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="#8A948E" stroke-width="1"/>')
+    if ziel:
+        d = ""
+        for i, (a, b, v) in enumerate(ziel):
+            d += (f"M{x(a):.1f},{yr(v):.1f}" if i == 0 or ziel[i - 1][1] != a else f" V{yr(v):.1f}") + f" H{x(b):.1f}"
+            if i + 1 < len(ziel) and ziel[i + 1][0] != b:
+                d += " "
+        t.append(f'<path d="{d}" fill="none" stroke="#16201C" stroke-width="1.4" opacity="0.7"/>')
+    if plan:
+        pts = [(plan[0][0], plan[0][1])] + [(m + 15, b) for m, _, b, _ in plan]
+        t.append(f'<polyline points="{" ".join(f"{x(m):.1f},{yr(v):.1f}" for m, v in pts)}" fill="none" '
+                 f'stroke="{FARBEN["solar"]}" stroke-width="2" stroke-dasharray="6 4"/>')
+    if soc_ist:
+        t.append(f'<polyline points="{" ".join(f"{x(m):.1f},{yr(v):.1f}" for m, v in soc_ist)}" fill="none" '
+                 f'stroke="{FARBEN["solar"]}" stroke-width="2.4" stroke-linejoin="round"/>')
+    if jetzt is not None:
+        t.append(f'<line x1="{x(jetzt):.1f}" x2="{x(jetzt):.1f}" y1="{oben}" y2="{oben + ph}" stroke="#16201C" stroke-width="1" stroke-dasharray="2 3"/>')
+    zq = {}
+    for a, b, v in ziel:
+        for q in range(int(a) // 15 * 15, int(b), 15):
+            zq[q] = v
+    pq = {m: (a, b, k, n) for (m, a, b, _), (_, k, n) in zip(plan, kw)}
+    iq = {}
+    for m, v in soc_ist:
+        iq[int(m) // 15 * 15] = v
+    for q in range(0, 1440, 15):
+        zeilen = [f"{q // 60:02d}:{q % 60:02d}"]
+        if q in pq:
+            a, b, k, n = pq[q]
+            zeilen.append(("Laden" if k >= 0 else "Entladen") + f": {_zahl(abs(k), 2)} kW" + (f" (davon Netz {_zahl(n, 2)} kW)" if n > 0.01 else ""))
+            zeilen.append(f"SOC geplant: {_zahl(b)} %")
+        if q in iq:
+            zeilen.append(f"SOC gemessen: {_zahl(iq[q])} %")
+        if q in zq:
+            zeilen.append(f"Ziel-SOC (Backup): {zq[q]} %")
+        if len(zeilen) > 1:
+            t.append(f'<rect class="hit" x="{x(q):.1f}" y="{oben}" width="{x(q + 15) - x(q):.1f}" height="{ph}" data-tip="{escape(chr(10).join(zeilen))}"/>')
+    t.append("</svg>")
+    lg = [(FARBEN["rueck"], "Laden aus PV", "")] if any(k > 0 for _, k, _ in kw) else []
+    lg += [(FARBEN["netz"], "Laden aus dem Netz", "")] if any(n > 0.01 for _, _, n in kw) else []
+    lg += [(FARBEN["uebrige"], "Entladen", "")] if any(k < 0 for _, k, _ in kw) else []
+    lg += [(FARBEN["solar"], "SOC geplant (rechts)", "dash")] if plan else []
+    lg += [(FARBEN["solar"], "SOC gemessen (rechts)", "")] if soc_ist else []
+    lg += [("#16201C", "Ziel-SOC Backup (rechts)", "")] if ziel else []
+    legende = "".join(
+        f'<span class="lg"><i style="background:{f};'
         f'{"background:repeating-linear-gradient(90deg," + f + " 0 4px,transparent 4px 6px);" if art == "dash" else ""}"></i>{escape(n)}</span>'
         for f, n, art in lg)
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'

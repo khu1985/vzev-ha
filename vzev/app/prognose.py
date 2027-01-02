@@ -139,7 +139,10 @@ SEITE = """
 </div>
 <div class="card"><h2>{{ titel }}</h2>{{ chart|safe }}
 <p class="muted">Prognose von Solcast in Halbstunden, gestrichelt mit Bandbreite (10 % / 90 %). Gemessen: PV-Ertrag des Wechselrichters.
-Erwarteter Verbrauch (1. OG, 2. OG, Allgemein ohne Ladestation): {{ 'Haushalt nach Tagesprofil plus Wärmepumpen nach Aussentemperatur – siehe «Verbrauchsmodell»' if vm.aktiv else 'Mittel der letzten 4 Wochen zur gleichen Uhrzeit' }}.</p></div>
+Verbrauch (1. OG, 2. OG, Allgemein inkl. Wärmepumpen, ohne Ladestation): gestrichelt die Prognose – {{ 'Haushalt nach Tagesprofil plus Wärmepumpen nach Aussentemperatur, siehe «Verbrauchsmodell»' if vm.aktiv else 'Mittel der letzten 4 Wochen zur gleichen Uhrzeit' }} –, durchgezogen der gemessene Wert.</p></div>
+<div class="card"><h2>Batterie</h2>{{ chart_batt|safe }}
+<p class="muted">Balken: geplantes Laden (grün aus PV, blau aus dem Netz) und Entladen (rot) in kW pro Viertelstunde, aus dem <a href="batterie#steuerung">Batterieplan</a>.
+Rechte Achse: Ladestand geplant (gestrichelt) und gemessen (durchgezogen) sowie der Ziel-SOC, den der Sensor als Backup-SOC setzt (schwarze Treppe).</p></div>
 {% if preis_info %}<div class="card"><h2>Günstig aus dem Netz laden</h2>
 {% if fenster %}<table><tr><th class="l">Zeitfenster</th><th>Ø Preis Rp./kWh</th><th>{{ 'aus dem Netz kWh' if aus_plan else 'Fehlt aus PV kWh' }}</th></tr>
 {% for f in fenster %}<tr><td class="l">{{ f.von }}–{{ f.bis }}</td><td>{{ '%.1f'|format(f.preis) }}</td><td>{{ '%.1f'|format(f.fehlt) }}</td></tr>{% endfor %}</table>
@@ -211,6 +214,55 @@ def verbrauch(db, cfg, tag, heute=None):
         S.log.debug("Verbrauchsmodell: %s", e)
         v = None
     return v if v else ueblicher_verbrauch(db, cfg, heute)
+
+
+def verbrauch_gemessen(db, cfg, d):
+    """Gemessener Hausverbrauch ohne Ladestation [(minute, kW)] eines Tages – vergleichbar mit der Prognose."""
+    z = (cfg.get("homeassistant") or {}).get("zaehler") or {}
+    von, bis = datetime.combine(d, datetime.min.time()), datetime.combine(d + timedelta(days=1), datetime.min.time())
+    teile = [_messreihe(db, z.get(k), von, bis, False) for k in ("1OG", "2OG", "Allg")]
+    if any(t.empty for t in teile):
+        return []
+    haus = sum(teile[1:], teile[0]).dropna()
+    ev = _messreihe(db, z.get("ladestation"), von, bis, False)
+    if not ev.empty:
+        haus = (haus - ev.reindex(haus.index).fillna(0)).clip(lower=0)
+    haus = haus[haus.index.date == d]
+    return [(t.hour * 60 + t.minute, float(v) * 4) for t, v in haus.items()]
+
+
+def batterie_diagramm(db, cfg, bp, d, jetzt_m):
+    """Zweites Diagramm: geplantes Laden/Entladen, SOC geplant und gemessen, Ziel-SOC (Backup) für den Tag d."""
+    import batterieplan
+    import diagramme
+    r = bp["regeln"]
+    plan, vorher = [], bp["soc"]
+    for p in bp["plan"]:
+        if p["zeit"].date() == d and vorher is not None:
+            plan.append((p["zeit"].hour * 60 + p["zeit"].minute, vorher, p["soc"], p["netz_kwh"]))
+        vorher = p["soc"]
+    ziel = []
+    for a in batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], r):
+        von, bis = a["von"], a["bis"]
+        if von.date() > d or bis <= datetime.combine(d, datetime.min.time()):
+            continue
+        m0 = 0 if von.date() < d else von.hour * 60 + von.minute
+        m1 = 1440 if bis.date() > d else bis.hour * 60 + bis.minute
+        ziel.append((m0, m1, a["ziel"]))
+    soc_ist = []
+    e = ((cfg.get("homeassistant") or {}).get("solis") or {}).get("batterie_soc")
+    if e and d <= date.today():
+        with db() as c:
+            rows = c.execute("SELECT ts, wert FROM messwerte WHERE entity=? AND ts >= ? AND ts < ? ORDER BY ts",
+                             (e, d.isoformat(), (d + timedelta(days=1)).isoformat())).fetchall()
+        import core
+        for ts, w in zip(core.zeiten([t for t, _ in rows]), [w for _, w in rows]):
+            try:
+                if ts is not None and ts.date() == d:
+                    soc_ist.append((ts.hour * 60 + ts.minute + ts.second / 60, float(w)))
+            except (TypeError, ValueError):
+                pass
+    return diagramme.batterie_tag(plan, soc_ist, ziel, float(r["kapazitaet_kwh"]), jetzt=jetzt_m)
 
 
 def ueblicher_verbrauch(db, cfg, heute):
@@ -337,8 +389,11 @@ def seite():
     aus_plan = bool(bp["plan"])
     fenster = batterieplan.ladefenster(bp["plan"], d) if aus_plan else ladefenster(pv, verbrauch, preis)
     jetzt = datetime.now()
+    jetzt_m = (jetzt.hour * 60 + jetzt.minute) if d == heute else None
+    verbrauch_ist = verbrauch_gemessen(db, cfg, d) if d <= heute else []
     chart = diagramme.prognose_tag(pv, gemessen, verbrauch, preis, [(f["von_m"], f["bis_m"]) for f in fenster],
-                                   jetzt=(jetzt.hour * 60 + jetzt.minute) if d == heute else None)
+                                   jetzt=jetzt_m, verbrauch_ist=verbrauch_ist)
+    chart_batt = batterie_diagramm(db, cfg, bp, d, jetzt_m)
     summen = tagessummen(db, heute, heute + timedelta(days=2))
     kpis = []
     for dd, lab in [(heute, "Prognose heute"), (heute + timedelta(days=1), "Prognose morgen"), (heute + timedelta(days=2), "Übermorgen")]:
@@ -368,7 +423,7 @@ def seite():
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 

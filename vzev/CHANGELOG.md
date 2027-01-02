@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0
+
+- Prognose: Der vorhergesagte Gesamtverbrauch (inkl. Wärmepumpen, ohne Ladestation) ist gestrichelt, der gemessene Verbrauch durchgezogen – so sieht man im Lauf des Tages, wie gut die Prognose trifft.
+- Prognose: Neues zweites Diagramm «Batterie» darunter – geplantes Laden (aus PV und aus dem Netz) und Entladen in kW pro Viertelstunde, Ladestand geplant und gemessen sowie der Ziel-SOC, den der Sensor als Backup-SOC setzt.
+
 ## 0.24.3
 
 - Primeo-Tarife 2027 korrigiert: Die Konzessionsabgabe Region Basel (4.1 %) gilt laut Preisblatt nur auf die Netznutzung (ohne SDL) und die Messung, nicht auf Energie und Bundesabgaben. Richtig sind Netzstrom HT 0.338546 und NT 0.272706 CHF/kWh (bisher 0.346036 / 0.279642); der Grundpreis pro Zähler bleibt 8.25. Die Seite «Tarife» bietet die Korrektur mit einem Knopf an, wenn noch die alten Werte eingetragen sind. Die dynamischen Preise rechnete die App schon richtig.

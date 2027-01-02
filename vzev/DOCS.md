@@ -345,6 +345,8 @@ mode: restart
 Abrechnung: Netzstrom, der über die Batterie im Haus verbraucht wird, steht auf der Rechnung als «Speicher» zum
 vZEV-Preis (zuerst geladen, zuerst verbraucht); das Laden aus dem Netz bezahlt der Betreiber.
 
+Auf der Seite «Prognose» zeigt das Diagramm «Batterie» unter der PV-Prognose den Plan des gewählten Tages: Balken für Laden (grün aus PV, blau aus dem Netz) und Entladen (rot), den geplanten (gestrichelt) und gemessenen (durchgezogen) Ladestand und den Ziel-SOC als Treppe. Im oberen Diagramm ist der Verbrauch analog gestrichelt (Prognose) und durchgezogen (gemessen).
+
 ## Verbrauchsprognose mit Aussentemperatur
 
 Wärmepumpen brauchen an kalten Tagen ein Vielfaches – ein Durchschnitt der letzten Wochen reagiert zu langsam. Der
