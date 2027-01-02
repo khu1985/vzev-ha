@@ -163,7 +163,7 @@ Die App rechnet nach jeder Ablesung neu.</p>
 {% for w in vm.modell.wps %}<tr><td class="l">{{ w.name }}</td><td class="l">{% if w.modell %}{{ '%.1f'|format(w.modell.grund) }} kWh/Tag + {{ '%.2f'|format(w.modell.anteil) }} kWh pro Grad unter {{ w.modell.grenze }} °C{{ ', ab %g °C aus (Sommerbetrieb)'|format(w.modell.sommer_ab) if w.modell.sommer_ab is not none }}{% else %}zu wenig Daten{% endif %}</td>
 <td>{{ w.modell.n if w.modell else '–' }}</td><td>{{ '%.2f'|format(w.modell.r2) if w.modell else '–' }}</td></tr>{% endfor %}</table>
 <p class="muted">Gelernt aus der Langzeit-Statistik von Home Assistant (bis ein Jahr, Tagesmittel aussen und Tagesverbrauch jedes Zählers), einmal am Tag.
-Verteilt über den Tag nach dem Profil der letzten 2 Wochen. Haushalt: Tagesprofil der letzten 4 Wochen ohne Ladestation und Wärmepumpen, Werktag und Wochenende getrennt.
+Verteilt über den Tag nach dem Profil der letzten 2 Wochen. Haushalt: Tagesprofil ({{ vm.zeitraum }}) ohne Ladestation und Wärmepumpen, Werktag und Wochenende getrennt.
 R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 {% else %}<div class="msg warn">Noch nicht aktiv: {{ vm.grund or vm.modell.fehler or 'Grund unbekannt' }}. Bis dahin gilt der Durchschnitt der letzten 4 Wochen.</div>{% endif %}
 {% if vm.e.wetter and not vm.wetter_ok %}<p class="muted">Wetterprognose von {{ vm.e.wetter }} nicht abrufbar{{ ' – für die stündliche Vorhersage braucht es eine Wetter-Entität (weather.…)' if not vm.e.wetter.startswith('weather.') }}.</p>{% endif %}
@@ -171,6 +171,9 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 <tr><td class="l">Aussentemperatur</td><td class="l"><input aria-label="Aussentemperatur" name="aussentemperatur" value="{{ vm.e.aussen or '' }}" placeholder="sensor.…_aussentemperatur" style="width:320px"></td></tr>
 <tr><td class="l">Wetterprognose</td><td class="l"><input aria-label="Wetterprognose" name="wetterprognose" value="{{ vm.e.wetter or '' }}" placeholder="weather.…" style="width:320px"></td></tr>
 <tr><td class="l">Wärmepumpen</td><td class="l">{{ vm.e.wps|map(attribute='name')|join(', ') or 'keine' }} <span class="muted">– unter Einstellungen → Zähler</span></td></tr>
+<tr><td class="l">Haushaltsprofil aus</td><td class="l"><input type="date" aria-label="Haushaltsprofil von" name="haushalt_von" value="{{ vm.e.haushalt_von or '' }}"> bis
+<input type="date" aria-label="Haushaltsprofil bis" name="haushalt_bis" value="{{ vm.e.haushalt_bis or '' }}">
+<span class="muted">ein typischer Zeitraum ohne Ferien; leer = letzte 4 Wochen</span></td></tr>
 {% for w in vm.e.wps %}<tr><td class="l">{{ w.name }}: Sommerbetrieb ab</td><td class="l"><input aria-label="Sommerbetrieb {{ w.name }}" name="sommer_{{ w.entity }}" value="{{ '%g'|format(w.sommer_ab) if w.sommer_ab is not none else '' }}" style="width:70px"> °C Tagesmittel
 <span class="muted">darüber schaltet sie ab (0 kWh); leer = läuft immer</span></td></tr>{% endfor %}
 </table><p><button class="primary">Speichern</button></p></form></div>
@@ -184,6 +187,17 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 <td>{{ '%.1f'|format(r.ist) }}</td><td>{{ '%+.0f %%'|format(r.abw) if r.abw is not none else '–' }}{{ ' ✓' if r.im_band }}</td></tr>{% endfor %}</table></div>
 <p class="muted">{% if treffer|length > 14 %}Letzte 14 Tage; die Kennzahlen oben gelten für {{ treffer|length }} Tage. {% endif %}Abweichung = Prognose gegenüber gemessenem PV-Ertrag. Liegt sie dauerhaft daneben, in Solcast Ausrichtung, Neigung oder Leistung der Anlage prüfen.</p>
 {% else %}<p class="muted">Erscheint, sobald die App für ganze Tage eine Prognose vom Vortag und gemessene Werte hat (frühestens übermorgen).</p>{% endif %}</div>
+<div class="card klapp" id="treffer-haushalt"><h2>Trefferquote Haushalt (Prognose vom Vortag)</h2>
+{% if htr.zeilen %}<div class="grid" style="margin-bottom:10px">
+<div class="kpi"><div class="t">Abweichung Ø</div><div class="v">{{ '%+.0f'|format(htr.mittel) if htr.mittel is not none else '–' }} <small>%</small></div><div class="s">Prognose gegenüber gemessen</div></div>
+<div class="kpi"><div class="t">Werktage / Wochenende</div><div class="v" style="font-size:20px">{{ '%+.0f %%'|format(htr.mittel_werktag) if htr.mittel_werktag is not none else '–' }} / {{ '%+.0f %%'|format(htr.mittel_wochenende) if htr.mittel_wochenende is not none else '–' }}</div><div class="s">Ø Abweichung je Profil</div></div>
+</div>
+<div class="scroll"><table class="wide"><tr><th class="l">Tag</th><th class="l">Profil</th><th>Prognose kWh</th><th>Gemessen kWh</th><th>Abweichung</th></tr>
+{% for r in htr.zeilen[:14] %}<tr><td class="l">{{ wt[r.tag.weekday()][:2] }} {{ r.tag.strftime('%d.%m.') }}</td><td class="l">{{ 'Wochenende' if r.wochenende else 'Werktag' }}</td>
+<td>{{ '%.1f'|format(r.prognose) }}</td><td>{{ '%.1f'|format(r.ist) }}</td><td>{{ '%+.0f %%'|format(r.abw) if r.abw is not none else '–' }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">Noch keine ganzen Tage mit Prognose vom Vortag und Messung – erscheint ab übermorgen.</p>{% endif %}
+<p class="muted">Haushalt = 1. OG + 2. OG + Allgemein ohne Ladestation und Wärmepumpen. Prognose aus dem Tagesprofil ({{ vm.zeitraum }}), Werktag und Wochenende getrennt.
+Liegt sie dauerhaft daneben, im Verbrauchsmodell einen anderen Zeitraum fürs Haushaltsprofil wählen. Feiertage rechnet das Profil wie Werktage.</p></div>
 <div class="card klapp" id="treffer-wp"><h2>Trefferquote Wärmepumpen (Prognose vom Vortag)</h2>
 {% for w in wtr %}<h3 style="margin:10px 0 6px">{{ w.name }}</h3>
 {% if w.zeilen %}<div class="grid" style="margin-bottom:10px">
@@ -436,6 +450,17 @@ def seite():
                 except ValueError:
                     return redirect("prognose?c=warn&msg=Sommerbetrieb als Temperatur in °C angeben, z. B. 18#verbrauchsmodell")
         ha["wp_sommer_ab"] = sommer or None
+        hv, hb = (request.form.get("haushalt_von") or "").strip(), (request.form.get("haushalt_bis") or "").strip()
+        if hv or hb:
+            try:
+                dv, db_ = date.fromisoformat(hv), date.fromisoformat(hb)
+                if dv > db_ or (db_ - dv).days < 6:
+                    raise ValueError
+            except ValueError:
+                return redirect("prognose?c=warn&msg=Zeitraum fürs Haushaltsprofil: Von und Bis als Datum, mindestens 7 Tage#verbrauchsmodell")
+            ha["haushalt_profil"] = {"von": dv.isoformat(), "bis": db_.isoformat()}
+        else:
+            ha["haushalt_profil"] = None
         seiten.abschnitt_speichern("homeassistant", ha)
         S.log.info("Verbrauchsmodell: Entitäten geändert")
         return redirect("prognose?msg=Gespeichert#verbrauchsmodell")
@@ -502,6 +527,11 @@ def seite():
             for lab in ("Verbrauch heute", "Verbrauch morgen"):
                 vkpis.append(dict(t=lab, v=f"{sum(k for _, k in v) / 4:.1f}", e="kWh", s="Ø letzte 4 Wochen, ohne Ladestation"))
     try:
+        htr = verbrauchsmodell.treffer_haushalt(db, cfg, heute)
+    except Exception as e:  # noqa: BLE001
+        S.log.debug("Trefferquote Haushalt: %s", e)
+        htr = dict(zeilen=[])
+    try:
         wtr = verbrauchsmodell.treffer(db, cfg, heute)
     except Exception as e:  # noqa: BLE001
         S.log.debug("Trefferquote Wärmepumpen: %s", e)
@@ -512,7 +542,7 @@ def seite():
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, wtr=wtr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, wtr=wtr, htr=htr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, aus_plan=aus_plan, vm=vm,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 

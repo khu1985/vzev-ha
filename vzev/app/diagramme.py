@@ -265,7 +265,7 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'
 
 
-def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None, ist_kw=(), grenze_kw=10.0):
+def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None, ist_kw=(), grenze_kw=5.0):
     """Batterie über einen Tag. Links kW: geplantes Laden (+) / Entladen (−) schraffiert, tatsächliches ausgefüllt.
     Rechts %: SOC geplant gestrichelt, tatsächlich durchgezogen, Ziel-SOC (Backup) als Treppe.
     plan = [(minute, soc_vorher, soc_nachher, netz_kwh)]; soc_ist = [(minute, %)]; ziel = [(von, bis, %)];
@@ -291,7 +291,7 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
     werte = list(ticks) + ([-v for v in ticks[1:]] if bot < 0 else [])
     for v in sorted(werte):
         t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
-                 f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v, 1 if top < 5 else 0)}</text>')
+                 f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v, 0 if float(v).is_integer() else 1)}</text>')
     for v in (0, 25, 50, 75, 100):
         t.append(f'<text x="{breite - rechts + 8}" y="{yr(v) + 4:.1f}" class="ax">{v}</text>')
     t.append(f'<text x="{links - 8}" y="11" text-anchor="end" class="ax" style="font-size:10px">kW</text>'

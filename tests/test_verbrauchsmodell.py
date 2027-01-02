@@ -120,3 +120,47 @@ def test_einzeltage():
     e = V.einzeltage(w)
     assert len(e["einzeln"]) == 20 and e["einzeln"][0]["temp"] <= e["einzeln"][-1]["temp"]
     assert "<circle" in e["streu"] and "20.11.2026" in e["streu"]
+
+
+def test_profil_zeitraum():
+    from datetime import datetime
+    heute = date(2027, 1, 2)
+    v, b, txt = V.profil_zeitraum({"homeassistant": {}}, heute)
+    assert (b - v).days == 28 and txt == "letzte 4 Wochen"
+    cfg = {"homeassistant": {"haushalt_profil": {"von": "2026-11-01", "bis": "2026-11-30"}}}
+    v, b, txt = V.profil_zeitraum(cfg, heute)
+    assert v == datetime(2026, 11, 1) and b == datetime(2026, 12, 1) and txt == "01.11.2026–30.11.2026"
+
+
+def test_trefferquote_haushalt(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+    from datetime import datetime, timedelta
+    import prognose as pg
+
+    @contextmanager
+    def db():
+        c = sqlite3.connect(tmp_path / "t.db")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+    with db() as c:
+        c.execute("CREATE TABLE messwerte (ts TEXT, entity TEXT, wert REAL, PRIMARY KEY (ts, entity))")
+    cfg = {"homeassistant": {"waermepumpen": [{"name": "Heizung", "entity": "sensor.hz"}]}}
+    monkeypatch.setattr(V, "modell", lambda cfg, heute=None: {"wps": [], "fehler": None})
+    monkeypatch.setattr(V, "tagesmittel", lambda cfg, db, tag: (None, None))
+    monkeypatch.setattr(V, "_profile", lambda db, cfg, heute: {"haushalt": {"werktag": {q: 0.5 for q in range(0, 1440, 15)},
+                                                                              "wochenende": {q: 0.75 for q in range(0, 1440, 15)}}, "anteile": {}})
+    V.merken(db, cfg, datetime(2027, 1, 1, 20, 0))            # Samstag 2.1.: Wochenende 0.75 kW × 24 h = 18 kWh
+    monkeypatch.setattr(pg, "verbrauch_gemessen", lambda db, cfg, d: [(m, 1.0) for m in range(0, 1440, 15)])   # 24 kWh
+    with db() as c:   # Heizung 0.05 kWh pro Viertelstunde
+        t0 = datetime(2027, 1, 2)
+        for i in range(97):
+            c.execute("INSERT INTO messwerte VALUES (?, ?, ?)", ((t0 + timedelta(minutes=15 * i)).isoformat(timespec="minutes"), "sensor.hz", 0.05 * i))
+    tr = V.treffer_haushalt(db, cfg, date(2027, 1, 3))
+    z = tr["zeilen"][0]
+    assert z["wochenende"] and abs(z["prognose"] - 18) < 0.01
+    assert 24 - 4.85 <= z["ist"] <= 24 - 4.7                 # 24 kWh Haus − ~4.8 kWh Heizung
+    assert tr["mittel_wochenende"] is not None and tr["mittel_werktag"] is None

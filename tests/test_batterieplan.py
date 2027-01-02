@@ -263,10 +263,10 @@ def test_nachtruhe_plan_eingefroren(tmp_path, monkeypatch):
     assert c["fixiert"] is None
 
 
-def test_batteriediagramm_bis_10_kw():
+def test_batteriediagramm_bis_5_kw():
     import diagramme
     plan = [(q * 15, 20.0, 20.0, 0.0) for q in range(96)]
     h = diagramme.batterie_tag(plan, [], [], 25.0, ist_kw=[(240, 13.0), (255, 13.5), (600, -1.0)])
     assert "bis 13,5 kW" in h or "bis 13.5 kW" in h                 # eine Beschriftung für die Gruppe
     assert 'stroke="var(--card, #fff)"' in h                          # Bruchstriche
-    assert ">-10<" in h or ">−10<" in h                              # Achse ±10 kW
+    assert ">-5<" in h or ">−5<" in h                                # Achse ±5 kW

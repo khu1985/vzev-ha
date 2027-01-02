@@ -42,7 +42,28 @@ def einstellungen(cfg):
     sommer = ha.get("wp_sommer_ab") or {}
     wps = [dict(name=w.get("name") or w["entity"], entity=w["entity"], sommer_ab=_zahl(sommer.get(w["entity"])))
            for w in ha.get("waermepumpen") or [] if isinstance(w, dict) and w.get("entity")]
-    return dict(aussen=ha.get("aussentemperatur"), wetter=ha.get("wetterprognose"), wps=wps)
+    hp = ha.get("haushalt_profil") or {}
+    return dict(aussen=ha.get("aussentemperatur"), wetter=ha.get("wetterprognose"), wps=wps,
+                haushalt_von=_datum(hp.get("von")), haushalt_bis=_datum(hp.get("bis")))
+
+
+def _datum(v):
+    try:
+        return v if isinstance(v, date) else date.fromisoformat(str(v)[:10]) if v else None
+    except ValueError:
+        return None
+
+
+def profil_zeitraum(cfg, heute):
+    """Zeitraum für das Haushaltsprofil: eingestellter Zeitraum (z. B. ein repräsentativer Monat ohne Ferien),
+    sonst die letzten 4 Wochen. (von, bis) als datetime, bis exklusiv; dazu ein Text für die Anzeige."""
+    e = einstellungen(cfg)
+    if e["haushalt_von"] and e["haushalt_bis"] and e["haushalt_von"] <= e["haushalt_bis"]:
+        return (datetime.combine(e["haushalt_von"], datetime.min.time()),
+                datetime.combine(e["haushalt_bis"] + timedelta(days=1), datetime.min.time()),
+                f"{e['haushalt_von']:%d.%m.%Y}–{e['haushalt_bis']:%d.%m.%Y}")
+    bis = datetime.combine(heute, datetime.min.time())
+    return bis - timedelta(days=28), bis, "letzte 4 Wochen"
 
 
 # ---------------------------------------------------------------- Modell (Heizgradtage)
@@ -194,7 +215,7 @@ def warum_nicht(db, cfg, heute=None):
         return m["fehler"]
     pr = _profile(db, cfg, heute)
     if not pr:
-        return "Tagesprofil fehlt: zu wenig Messwerte der Zähler (1. OG, 2. OG, Allgemein) in den letzten 4 Wochen"
+        return "Tagesprofil fehlt: zu wenig Messwerte der Zähler (1. OG, 2. OG, Allgemein) im Zeitraum des Haushaltsprofils (" + profil_zeitraum(cfg, heute)[2] + ")"
     if not any(w["entity"] in pr["anteile"] for w in m["wps"] if w.get("modell")):
         return "Tagesprofil der Wärmepumpen fehlt: zu wenig Messwerte ihrer Zähler in den letzten 2 Wochen"
     if tagesmittel(cfg, db, heute)[0] is None:
@@ -210,13 +231,12 @@ def _profile(db, cfg, heute):
     an der Tagesmenge der Wärmepumpen. Einmal am Tag."""
     import pandas as pd
     import prognose as pg
-    key = ("profile", heute, tuple(w["entity"] for w in einstellungen(cfg)["wps"]))
+    von, bis, _ = profil_zeitraum(cfg, heute)
+    key = ("profile", heute, von, bis, tuple(w["entity"] for w in einstellungen(cfg)["wps"]))
     alt = _PUFFER.get("profile")
     if alt and alt[0] == key:
         return alt[1]
     z = (cfg.get("homeassistant") or {}).get("zaehler") or {}
-    bis = datetime.combine(heute, datetime.min.time())
-    von = bis - timedelta(days=28)
     teile = [pg._messreihe(db, z.get(k), von, bis, False) for k in ("1OG", "2OG", "Allg")]
     ergebnis = None
     if not any(t.empty for t in teile):
@@ -230,7 +250,9 @@ def _profile(db, cfg, heute):
             if s.empty:
                 continue
             haus = haus - s.reindex(haus.index).fillna(0)
-            letzte = s[s.index >= bis - timedelta(days=14)]
+            # Tagesverlauf der Wärmepumpe immer aus den letzten 2 Wochen (unabhängig vom Zeitraum des Haushaltsprofils)
+            jetzt0 = datetime.combine(heute, datetime.min.time())
+            letzte = pg._messreihe(db, w["entity"], jetzt0 - timedelta(days=14), jetzt0, False)
             tag = letzte.groupby(letzte.index.date).transform("sum")
             anteil = (letzte / tag.where(tag > 0.05)).dropna()
             if len(anteil) >= 96:
@@ -289,6 +311,7 @@ def uebersicht(db, cfg, heute=None):
         tage.append(dict(tag=d, temp=t, quelle=quelle, wp=wp, haushalt=haushalt))
     aktiv = verbrauch_tag(db, cfg, heute, heute) is not None
     return dict(modell=m, tage=tage, aktiv=aktiv, grund=None if aktiv else warum_nicht(db, cfg, heute), e=einstellungen(cfg),
+                zeitraum=profil_zeitraum(cfg, heute)[2],
                 wetter_ok=bool(_prognose_roh(cfg)))
 
 
@@ -321,16 +344,21 @@ def _init(c):
         PRIMARY KEY (tag, entity))""")
 
 
+HAUSHALT = "_haushalt"
+
+
 def merken(db, cfg, jetzt=None):
     """Prognose für morgen je Wärmepumpe speichern (laufend überschrieben bis Mitternacht = Prognose vom Vortag)."""
     jetzt = jetzt or datetime.now()
     morgen = jetzt.date() + timedelta(days=1)
     m = modell(cfg, jetzt.date())
     t, _ = tagesmittel(cfg, db, morgen)
-    if t is None:
-        return
     rows = [(morgen.isoformat(), w["entity"], t, tagesmenge(w["modell"], t), jetzt.isoformat(timespec="seconds"))
-            for w in m["wps"] if w.get("modell")]
+            for w in m["wps"] if w.get("modell")] if t is not None else []
+    pr = _profile(db, cfg, jetzt.date())
+    if pr:   # Haushalt (ohne Ladestation und Wärmepumpen) nach Tagesprofil
+        prof = pr["haushalt"]["wochenende" if morgen.weekday() >= 5 else "werktag"]
+        rows.append((morgen.isoformat(), HAUSHALT, t, sum(prof.values()) / 4, jetzt.isoformat(timespec="seconds")))
     if rows:
         with db() as c:
             _init(c)
@@ -426,3 +454,38 @@ def einzeltage(w):
             v += 0.25
     punkte = [(tp, k, f"{d:%d.%m.%Y}: {tp:.1f} °C, {k:.1f} kWh") for d, tp, k in paare]
     return dict(einzeln=tage, streu=diagramme.streu_temperatur(punkte, kurve))
+
+
+def treffer_haushalt(db, cfg, heute=None, tage=30):
+    """Haushalt: Prognose vom Vortag gegen gemessen (1. OG + 2. OG + Allgemein − Ladestation − Wärmepumpen)."""
+    import prognose as pg
+    heute = heute or date.today()
+    with db() as c:
+        _init(c)
+        rows = c.execute("SELECT tag, kwh FROM wp_prognose WHERE entity=? AND tag >= ? AND tag < ? ORDER BY tag DESC",
+                         (HAUSHALT, (heute - timedelta(days=tage)).isoformat(), heute.isoformat())).fetchall()
+    wps = einstellungen(cfg)["wps"]
+    zeilen = []
+    for tag_s, kwh in rows:
+        d = date.fromisoformat(tag_s)
+        haus = pg.verbrauch_gemessen(db, cfg, d)          # ohne Ladestation, kW pro Viertelstunde
+        if len(haus) < 90:
+            continue
+        ist = sum(k for _, k in haus) / 4
+        von = datetime.combine(d, datetime.min.time())
+        for w in wps:
+            s = pg._messreihe(db, w["entity"], von, von + timedelta(days=1), False)
+            s = s[s.index.date == d] if len(s) else s
+            ist -= float(s.sum()) if len(s) else 0.0
+        ist = max(ist, 0.0)
+        zeilen.append(dict(tag=d, wochenende=d.weekday() >= 5, prognose=kwh, ist=ist,
+                           abw=(kwh - ist) / ist * 100 if ist > 0.1 else None))
+    g = [z["abw"] for z in zeilen if z["abw"] is not None]
+    return dict(zeilen=zeilen, mittel=sum(g) / len(g) if g else None,
+                mittel_werktag=_mittel([z["abw"] for z in zeilen if not z["wochenende"]]),
+                mittel_wochenende=_mittel([z["abw"] for z in zeilen if z["wochenende"]]))
+
+
+def _mittel(werte):
+    w = [x for x in werte if x is not None]
+    return sum(w) / len(w) if w else None

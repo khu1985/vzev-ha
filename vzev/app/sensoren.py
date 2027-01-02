@@ -204,8 +204,7 @@ def berechnen(heute=None):
 
     def wp_merken():
         import verbrauchsmodell
-        if verbrauchsmodell.einstellungen(cfg)["wps"]:
-            verbrauchsmodell.merken(S.collector._db, cfg)
+        verbrauchsmodell.merken(S.collector._db, cfg)
     sicher(wp_merken)
     return s
 

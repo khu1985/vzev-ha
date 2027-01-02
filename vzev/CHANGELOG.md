@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.3
+
+- Diagramm «Batterie»: kW-Achse bis ±5 kW; grössere Balken mit Doppelstrich unterbrochen und mit dem tatsächlichen Wert beschriftet.
+- Verbrauchsmodell: Zeitraum fürs Haushaltsprofil einstellbar («Haushaltsprofil aus … bis …»), z. B. ein typischer Monat ohne Ferien; leer = letzte 4 Wochen. Der Tagesverlauf der Wärmepumpen kommt weiterhin aus den letzten 2 Wochen.
+- Neue Karte «Trefferquote Haushalt» analog zu den Wärmepumpen: Prognose vom Vortag gegenüber gemessen (1. OG + 2. OG + Allgemein ohne Ladestation und Wärmepumpen), mit Abweichung getrennt nach Werktag und Wochenende.
+
 ## 0.27.2
 
 - Die Auswertung «mit gegen ohne Steuerung» ist ganz entfernt. Neu liegt eine Grundlage für den Tarifvergleich «dynamisch gegen HT/NT» bereit (tatsächlicher Netzbezug zu beiden Tarifen bewertet), vorerst ohne Anzeige – für die spätere Auswertung und Abrechnung.
