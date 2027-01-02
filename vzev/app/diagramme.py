@@ -169,14 +169,16 @@ def balken_h(zeilen, einheit):
     return "".join(out)
 
 
-def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280, jetzt=None, verbrauch_ist=(), vorlaeufig=False):
+def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280, jetzt=None, verbrauch_ist=(), vorlaeufig=False,
+                 pv_eigen=(), eigen_name="PV eigenes Modell"):
     """Ein Tag in kW (links) und Rp./kWh (rechts).
     pv = [(minute, minuten, kw50, kw10, kw90)] Prognose mit Bandbreite; gemessen/verbrauch = [(minute, kw)];
     verbrauch = Prognose (gestrichelt), verbrauch_ist = gemessen (durchgezogen);
     preis = [(minute, rp)] als Treppe (vorlaeufig: angenommen wie heute, gestrichelt); fenster = [(von_minute, bis_minute)] als grüne Fläche; jetzt = Minute."""
     if not pv and not gemessen:
         return '<p class="muted">Für diesen Tag gibt es noch keine Prognose.</p>'
-    kw_max = max([p[4] for p in pv] + [w for _, w in gemessen] + [w for _, w in verbrauch] + [w for _, w in verbrauch_ist] + [0.5])
+    kw_max = max([p[4] for p in pv] + [w for _, w in gemessen] + [w for _, w in verbrauch] + [w for _, w in verbrauch_ist]
+                 + [w for _, w in pv_eigen] + [0.5])
     ticks = _ticks(kw_max * 1.08)
     hi = ticks[-1]
     rp_max = max([w for _, w in preis] + [1])
@@ -209,6 +211,9 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
         t.append(f'<polygon points="{oben_} {unten_}" fill="{FARBEN["solar"]}" opacity="0.18"/>')
         t.append(f'<polyline points="{" ".join(f"{x(m):.1f},{y(k):.1f}" for m, k, _, _ in mitte)}" fill="none" '
                  f'stroke="{FARBEN["solar"]}" stroke-width="2" stroke-dasharray="6 4"/>')
+    if pv_eigen:   # eigenes Modell: gepunktet
+        t.append(f'<polyline points="{" ".join(f"{x(m + 7.5):.1f},{y(k):.1f}" for m, k in pv_eigen)}" fill="none" '
+                 f'stroke="{FARBEN["solar"]}" stroke-width="2" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>')
     if verbrauch:
         t.append(f'<polyline points="{" ".join(f"{x(m + 7.5):.1f},{y(k):.1f}" for m, k in verbrauch)}" fill="none" '
                  f'stroke="{FARBEN["netz"]}" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.9"/>')
@@ -232,7 +237,7 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     for m, d, k50, k10, k90 in pv:
         for q in range(int(m), int(m + d), 15):
             pvq[q] = (k50, k10, k90)
-    gq, vq, viq, pq = dict(gemessen), dict(verbrauch), dict(verbrauch_ist), {}
+    gq, vq, viq, pq, eq = dict(gemessen), dict(verbrauch), dict(verbrauch_ist), {}, dict(pv_eigen)
     for i, (m, v) in enumerate(preis):
         m2 = preis[i + 1][0] if i + 1 < len(preis) else m + 15
         for q in range(int(m), int(m2), 15):
@@ -244,6 +249,8 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
             zeilen.append(f"Prognose: {_zahl(k50, 2)} kW ({_zahl(k10, 2)}–{_zahl(k90, 2)})")
         if q in gq:
             zeilen.append(f"PV gemessen: {_zahl(gq[q], 2)} kW")
+        if q in eq:
+            zeilen.append(f"{eigen_name}: {_zahl(eq[q], 2)} kW")
         if q in vq:
             zeilen.append(f"Verbrauch Prognose: {_zahl(vq[q], 2)} kW")
         if q in viq:
@@ -253,7 +260,8 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
         if len(zeilen) > 1:
             t.append(f'<rect class="hit" x="{x(q):.1f}" y="{oben}" width="{x(q + 15) - x(q):.1f}" height="{ph}" data-tip="{escape(chr(10).join(zeilen))}"/>')
     t.append("</svg>")
-    lg = [(FARBEN["solar"], "PV-Prognose (Band 10–90 %)", "dash")] if pv else []
+    lg = [(FARBEN["solar"], "PV-Prognose Solcast (Band 10–90 %)" if pv_eigen else "PV-Prognose (Band 10–90 %)", "dash")] if pv else []
+    lg += [(FARBEN["solar"], eigen_name, "punkt")] if pv_eigen else []
     lg += [(FARBEN["solar"], "PV gemessen", "")] if gemessen else []
     lg += [(FARBEN["netz"], "Verbrauch Prognose (inkl. Wärmepumpen)", "dash")] if verbrauch else []
     lg += [(FARBEN["netz"], "Verbrauch gemessen", "")] if verbrauch_ist else []
@@ -262,7 +270,8 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     lg += [(FARBEN["rueck"], "Günstig aus dem Netz laden", "flaeche")] if fenster else []
     legende = "".join(
         f'<span class="lg"><i style="background:{f};{"opacity:.35;" if art == "flaeche" else ""}'
-        f'{"background:repeating-linear-gradient(90deg," + f + " 0 4px,transparent 4px 6px);" if art == "dash" else ""}"></i>{escape(n)}</span>'
+        f'{"background:repeating-linear-gradient(90deg," + f + " 0 4px,transparent 4px 6px);" if art == "dash" else ""}'
+        f'{"background:repeating-linear-gradient(90deg," + f + " 0 2px,transparent 2px 5px);" if art == "punkt" else ""}"></i>{escape(n)}</span>'
         for f, n, art in lg)
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'
 

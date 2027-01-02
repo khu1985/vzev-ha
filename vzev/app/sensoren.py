@@ -169,7 +169,7 @@ def berechnen(heute=None):
         else:
             for tag in (heute, heute + timedelta(days=1)):
                 verbrauch = pg.verbrauch(db, cfg, tag, heute)
-                pv = [(t.hour * 60 + t.minute, mi, k50, k10, k90) for t, mi, k50, k10, k90 in pg.tag(db, tag)]
+                pv = [(t.hour * 60 + t.minute, mi, k50, k10, k90) for t, mi, k50, k10, k90 in __import__("pvmodell").tag(db, cfg, tag)]
                 for f in pg.ladefenster(pv, verbrauch, pg.preise_tag(db, cfg, tag)):
                     von = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=f["von_m"])
                     bis = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=f["bis_m"])

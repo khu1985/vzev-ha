@@ -97,6 +97,15 @@ class Prognose:
                       if isinstance((s.get("attributes") or {}).get("detailedForecast"), list))
 
     def abrufen(self):
+        """Solcast und – falls Dachflächen eingetragen sind – das eigene Modell (Open-Meteo)."""
+        try:
+            import pvmodell
+            pvmodell.abrufen(self.collector, self.get_config())
+        except Exception as e:  # noqa: BLE001 – Solcast soll am eigenen Modell nicht scheitern
+            log.debug("Eigene PV-Prognose: %s", e)
+        return self._solcast_abrufen()
+
+    def _solcast_abrufen(self):
         base, token = self.collector._ha()
         if not token:
             self.status = "kein Zugang zu Home Assistant"
@@ -186,9 +195,12 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 <div class="kpi"><div class="t">Abweichung Ø</div><div class="v">{{ '%+.0f'|format(tq.mittel) }} <small>%</small></div><div class="s">{{ 'Solcast schätzt eher zu hoch' if tq.mittel > 5 else 'Solcast schätzt eher zu tief' if tq.mittel < -5 else 'ohne deutliche Tendenz' }}</div></div>
 <div class="kpi"><div class="t">Im Band 10–90 %</div><div class="v">{{ tq.im_band }} <small>von {{ tq.n }} Tagen</small></div><div class="s">ideal sind rund 80 %</div></div>
 </div>
-<div class="scroll"><table class="wide"><tr><th class="l">Tag</th><th>Prognose kWh</th><th>Band kWh</th><th>Gemessen kWh</th><th>Abweichung</th></tr>
+<div class="scroll"><table class="wide"><tr><th class="l">Tag</th><th>Solcast kWh</th><th>Band kWh</th><th>Gemessen kWh</th><th>Abweichung Solcast</th>{% if pva.e.flaechen %}<th>Eigenes Modell kWh</th><th>Abweichung eigen</th>{% endif %}</tr>
 {% for r in treffer[:14] %}<tr><td class="l">{{ wt[r.tag.weekday()][:2] }} {{ r.tag.strftime('%d.%m.') }}</td><td>{{ '%.1f'|format(r.p50) }}</td><td>{{ '%.1f'|format(r.p10) }}–{{ '%.1f'|format(r.p90) }}</td>
-<td>{{ '%.1f'|format(r.ist) }}</td><td>{{ '%+.0f %%'|format(r.abw) if r.abw is not none else '–' }}{{ ' ✓' if r.im_band }}</td></tr>{% endfor %}</table></div>
+<td>{{ '%.1f'|format(r.ist) }}</td><td>{{ '%+.0f %%'|format(r.abw) if r.abw is not none else '–' }}{{ ' ✓' if r.im_band }}</td>
+{% if pva.e.flaechen %}<td>{{ '%.1f'|format(r.eigen) if r.eigen is not none else '–' }}</td><td>{{ '%+.0f %%'|format(r.abw_eigen) if r.abw_eigen is not none else '–' }}</td>{% endif %}</tr>{% endfor %}</table></div>
+{% if pva.e.flaechen %}<p class="muted">Kalibrierfaktor (gemessen ÷ Prognose vom Vortag, letzte 30 Tage): Solcast {{ '%.2f'|format(pva.f.solcast) if pva.f.solcast else '– (zu wenig Tage: %d)'|format(pva.f.n_solcast or 0) }},
+eigenes Modell {{ '%.2f'|format(pva.f.eigen) if pva.f.eigen else '– (zu wenig Tage: %d)'|format(pva.f.n_eigen or 0) }}. Die Abweichungen in der Tabelle sind vor der Kalibrierung.</p>{% endif %}
 <p class="muted">{% if treffer|length > 14 %}Letzte 14 Tage; die Kennzahlen oben gelten für {{ treffer|length }} Tage. {% endif %}Abweichung = Prognose gegenüber gemessenem PV-Ertrag. Liegt sie dauerhaft daneben, in Solcast Ausrichtung, Neigung oder Leistung der Anlage prüfen.</p>
 {% else %}<p class="muted">Erscheint, sobald die App für ganze Tage eine Prognose vom Vortag und gemessene Werte hat (frühestens übermorgen).</p>{% endif %}</div>
 <div class="card klapp" id="treffer-haushalt"><h2>Trefferquote Haushalt (Prognose vom Vortag)</h2>
@@ -226,6 +238,24 @@ Liegt sie dauerhaft daneben, im Verbrauchsmodell einen anderen Zeitraum fürs Ha
 {% else %}<p class="muted">Keine Wärmepumpen-Zähler eingerichtet.</p>{% endfor %}
 <p class="muted">«Abweichung» enthält den Fehler der Wetterprognose und des Modells; «Modell mit gemessener Temperatur» zeigt nur den Fehler des Modells.
 Die Tabelle nach Temperatur zeigt, ob die Gerade passt: Liegt das Modell bei Kälte deutlich zu tief und in der Mitte zu hoch, verläuft der Verbrauch gekrümmt statt linear.</p></div>
+<div class="card klapp" id="pvanlage"><h2>PV-Anlage und eigenes Modell</h2>
+<form method="post" action="prognose?teil=pvanlage">
+<p class="muted">Eigene Prognose aus der Einstrahlungsvorhersage von Open-Meteo, für jede Dachfläche. Ausrichtung wie auf sonnendach.ch: 0° = Süden, +90° = Westen, −90° = Osten, 180° = Norden.
+Standort aus Home Assistant. {{ pva.st.status }}{% if pva.st.fehler %} · <b>Fehler:</b> {{ pva.st.fehler }}{% endif %}</p>
+<div class="scroll"><table class="form"><tr><th class="l">Fläche</th><th>kWp</th><th>Neigung °</th><th>Ausrichtung °</th><th>in Solcast</th></tr>
+{% for i in range(4) %}{% set f = pva.e.flaechen[i] if i < pva.e.flaechen|length else none %}
+<tr><td class="l"><input aria-label="Name Fläche {{ i + 1 }}" name="name{{ i }}" value="{{ f.name if f else '' }}" placeholder="z. B. Dach Nordwest" style="width:170px"></td>
+<td><input aria-label="kWp Fläche {{ i + 1 }}" name="kwp{{ i }}" value="{{ '%g'|format(f.kwp) if f else '' }}" style="width:70px"></td>
+<td><input aria-label="Neigung Fläche {{ i + 1 }}" name="neigung{{ i }}" value="{{ '%g'|format(f.neigung) if f else '' }}" style="width:60px"></td>
+<td><input aria-label="Ausrichtung Fläche {{ i + 1 }}" name="ausrichtung{{ i }}" value="{{ '%g'|format(f.ausrichtung) if f else '' }}" style="width:60px"></td>
+<td><input type="checkbox" aria-label="Fläche {{ i + 1 }} in Solcast" name="solcast{{ i }}" value="1" {{ 'checked' if f and f.solcast }}></td></tr>{% endfor %}
+</table></div>
+<table class="form">
+<tr><td class="l">Wechselrichter</td><td class="l"><input aria-label="Wechselrichter kW" name="wechselrichter_kw" value="{{ '%g'|format(pva.e.wechselrichter_kw) if pva.e.wechselrichter_kw else '' }}" style="width:70px"> kW AC <span class="muted">höchste Leistung, die die Prognose liefert</span></td></tr>
+<tr><td class="l">Verluste</td><td class="l"><input aria-label="Verluste" name="verluste_prozent" value="{{ '%g'|format(pva.e.verluste_prozent) }}" style="width:70px"> % <span class="muted">Kabel, Wechselrichter, Verschmutzung (üblich 10–15 %)</span></td></tr>
+<tr><td class="l">Prognose für Batterieplan und Kennzahlen</td><td class="l"><select aria-label="Quelle der PV-Prognose" name="quelle">{% for k, v in pva.quellen.items() %}<option value="{{ k }}"{{ ' selected' if pva.e.quelle == k }}>{{ v }}</option>{% endfor %}</select></td></tr>
+<tr><td class="l">Mit Messwerten kalibrieren</td><td class="l"><label><input type="checkbox" name="kalibrieren" value="1" {{ 'checked' if pva.e.kalibrieren }}> Faktor aus den letzten 30 Tagen (ab 5 Tagen)</label></td></tr>
+</table><p><button class="primary">Speichern</button> <span class="muted">Danach ruft die App die Prognose neu ab.</span></p></form></div>
 <div class="card"><h2>Quelle</h2><p>{{ st.status }}{% if st.fehler %} · <b>Fehler:</b> {{ st.fehler }}{% endif %}</p>
 <p class="muted">Sensoren: {{ st.entitaeten|join(', ') if st.entitaeten else 'automatisch (alle mit «detailedForecast»)' }} – ändern unter <a href="einstellungen?tab=zaehler">Einstellungen → Zähler</a>. Abruf stündlich.</p>
 <form method="post" action="prognose_abrufen" data-busy="PV-Prognose wird abgerufen …"><button>Jetzt abrufen</button></form></div>
@@ -450,6 +480,36 @@ def treffer(db, cfg, heute, tage=30):
 
 def seite():
     from flask import redirect, render_template_string, request
+    if request.method == "POST" and request.args.get("teil") == "pvanlage":
+        import pvmodell
+        import seiten
+        fl = []
+        zahl = lambda k: float((request.form.get(k) or "").replace(",", ".").strip())
+        try:
+            for i in range(4):
+                if not (request.form.get(f"kwp{i}") or "").strip():
+                    continue
+                f = dict(name=(request.form.get(f"name{i}") or "").strip() or f"Fläche {i + 1}", kwp=zahl(f"kwp{i}"),
+                         neigung=zahl(f"neigung{i}"), ausrichtung=zahl(f"ausrichtung{i}"), solcast=bool(request.form.get(f"solcast{i}")))
+                if not (0 < f["kwp"] <= 1000 and 0 <= f["neigung"] <= 90 and -180 <= f["ausrichtung"] <= 180):
+                    raise ValueError
+                fl.append(f)
+            wr = (request.form.get("wechselrichter_kw") or "").strip()
+            verl = zahl("verluste_prozent") if (request.form.get("verluste_prozent") or "").strip() else 14.0
+            if not 0 <= verl <= 50:
+                raise ValueError
+        except ValueError:
+            return redirect("prognose?c=warn&msg=PV-Anlage: kWp über 0, Neigung 0–90°, Ausrichtung −180 bis 180°, Verluste 0–50 %#pvanlage")
+        a = {"flaechen": fl, "wechselrichter_kw": float(wr.replace(",", ".")) if wr else None, "verluste_prozent": verl,
+             "quelle": request.form.get("quelle") if request.form.get("quelle") in pvmodell.QUELLEN else "solcast",
+             "kalibrieren": bool(request.form.get("kalibrieren"))}
+        seiten.abschnitt_speichern("pv_anlage", a)
+        try:
+            pvmodell.abrufen(S.collector, S.config())
+        except Exception as e:  # noqa: BLE001
+            S.log.debug("Eigene PV-Prognose: %s", e)
+        S.log.info("PV-Anlage geändert")
+        return redirect("prognose?msg=Gespeichert#pvanlage")
     if request.method == "POST" and request.args.get("teil") == "modell":
         import seiten
         cfg = S.config()
@@ -515,15 +575,36 @@ def seite():
     jetzt = datetime.now()
     jetzt_m = (jetzt.hour * 60 + jetzt.minute) if d == heute else None
     verbrauch_ist = verbrauch_gemessen(db, cfg, d, glatt=True) if d <= heute else []
+    import pvmodell
+    pe = pvmodell.einstellungen(cfg)
+    pvf = pvmodell.faktoren(db, cfg, heute) if pe["flaechen"] else {}
+    pv_eigen = []
+    if pe["flaechen"]:
+        fe = pvf.get("eigen") if pe["kalibrieren"] else None
+        for t0, m0, k0, _, _ in pvmodell.tag(db, cfg, d, "eigen"):
+            for i in range(0, int(m0), 15):
+                pv_eigen.append((t0.hour * 60 + t0.minute + i, k0))
     chart = diagramme.prognose_tag(pv, gemessen, verbrauch, preis, [(f["von_m"], f["bis_m"]) for f in fenster],
-                                   jetzt=jetzt_m, verbrauch_ist=verbrauch_ist, vorlaeufig=vorlaeufig)
+                                   jetzt=jetzt_m, verbrauch_ist=verbrauch_ist, vorlaeufig=vorlaeufig, pv_eigen=pv_eigen,
+                                   eigen_name="PV eigenes Modell" + (" (kalibriert)" if pe["kalibrieren"] and pvf.get("eigen") else ""))
     chart_batt = batterie_diagramm(db, cfg, bp, d, jetzt_m)
     summen = tagessummen(db, heute, heute + timedelta(days=2))
     kpis = []
     for dd, lab in [(heute, "Prognose heute"), (heute + timedelta(days=1), "Prognose morgen"), (heute + timedelta(days=2), "Übermorgen")]:
-        if dd in summen:
+        if pe["flaechen"] and pe["quelle"] != "solcast":
+            z = pvmodell.tag(db, cfg, dd)
+            if z:
+                p50 = sum(k * m / 60 for _, m, k, _, _ in z)
+                p10 = sum(k * m / 60 for _, m, _, k, _ in z)
+                p90 = sum(k * m / 60 for _, m, _, _, k in z)
+                kpis.append(dict(t=lab, v=f"{p50:.1f}", e="kWh", s=f"{pvmodell.QUELLEN[pe['quelle']].split(' für')[0]}"
+                                 + (f" · Band {p10:.1f}–{p90:.1f} kWh" if p90 - p10 > 0.05 else "")))
+        elif dd in summen:
             p50, p10, p90 = summen[dd]
-            kpis.append(dict(t=lab, v=f"{p50:.1f}", e="kWh", s=f"Band {p10:.1f}–{p90:.1f} kWh"))
+            f_s = pvf.get("solcast") if pe["flaechen"] and pe["kalibrieren"] else None
+            if f_s:
+                p50, p10, p90 = p50 * f_s, p10 * f_s, p90 * f_s
+            kpis.append(dict(t=lab, v=f"{p50:.1f}", e="kWh", s=f"Band {p10:.1f}–{p90:.1f} kWh" + (" · kalibriert" if f_s else "")))
     ist_heute = pv_ist_tage(db, cfg, heute, heute).get(heute)
     if d == heute and len(gem):
         kpis.insert(1, dict(t="Gemessen heute", v=f"{float(gem.sum()):.1f}", e="kWh", s=f"bis {gem.index.max() + timedelta(minutes=15):%H:%M}"))
@@ -565,12 +646,20 @@ def seite():
         S.log.debug("Trefferquote Wärmepumpen: %s", e)
         wtr = []
     tr = treffer(db, cfg, heute)
+    if pe["flaechen"]:   # eigenes Modell in die Trefferquote
+        pvmodell.init(db)
+        ev = tagessummen(db, heute - timedelta(days=30), heute - timedelta(days=1), "pvmodell_vortag")
+        for r in tr:
+            e0 = ev.get(r["tag"])
+            r["eigen"] = e0[0] if e0 else None
+            r["abw_eigen"] = (e0[0] - r["ist"]) / r["ist"] * 100 if e0 and r["ist"] > 0.5 else None
+    pva = dict(e=pe, f=pvf, st=pvmodell.status(), quellen=pvmodell.QUELLEN)
     gueltig = [r["abw"] for r in tr if r["abw"] is not None]
     tq = dict(mittel=sum(gueltig) / len(gueltig) if gueltig else 0, im_band=sum(r["im_band"] for r in tr), n=len(tr))
     titel = {"heute": "Heute", "morgen": "Morgen"}.get(d_key, WOCHENTAG[d.weekday()]) + f", {d:%d.%m.%Y}"
     st = S.pvprognose
     return S.page("Prognose", diagramme.STIL + render_template_string(
-        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, wtr=wtr, htr=htr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, vorlaeufig=vorlaeufig, aus_plan=aus_plan, vm=vm,
+        SEITE, tage=tage, d_key=d_key, kpis=kpis, vkpis=vkpis, pva=pva, wtr=wtr, htr=htr, chart=chart, chart_batt=chart_batt, titel=titel, fenster=fenster, preis_info=preis_info, vorlaeufig=vorlaeufig, aus_plan=aus_plan, vm=vm,
         treffer=tr, tq=tq, wt=WOCHENTAG, st=dict(status=st.status, fehler=st.fehler, entitaeten=st.entitaeten or st.eingestellt())))
 
 

@@ -293,7 +293,8 @@ def viertelstunden(db, cfg, jetzt=None, annahme=None):
         if not verbrauch:
             return []
         pvq = {}
-        for t, mi, k50, _, _ in pg.tag(db, tag):
+        import pvmodell
+        for t, mi, k50, _, _ in pvmodell.tag(db, cfg, tag):   # Quelle nach Einstellung (Solcast, eigenes Modell …)
             m = t.hour * 60 + t.minute
             for q in range(m, m + int(mi), 15):
                 pvq[q] = k50

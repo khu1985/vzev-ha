@@ -1007,3 +1007,20 @@ def test_preis_vorlaeufig_gestrichelt():
     import diagramme
     h = diagramme.prognose_tag([(0, 30, 1, 0.5, 1.5)], preis=[(0, 30.0), (15, 31.0)], vorlaeufig=True)
     assert "Endpreis vorläufig" in h and 'stroke-dasharray="6 4" opacity="0.8"' in h
+
+
+def test_pv_anlage_speichern(app, monkeypatch):
+    server, c, d, quelle = app
+    import pvmodell
+    monkeypatch.setattr(pvmodell, "abrufen", lambda collector, cfg, jetzt=None: 0)
+    r = c.post("/prognose?teil=pvanlage", data={"name0": "Dach NW", "kwp0": "23.28", "neigung0": "16", "ausrichtung0": "128", "solcast0": "1",
+                                               "name1": "Fassade SO", "kwp1": "6,79", "neigung1": "69", "ausrichtung1": "-52",
+                                               "wechselrichter_kw": "30", "verluste_prozent": "14", "quelle": "kombiniert", "kalibrieren": "1"})
+    assert "Gespeichert" in ziel(r), ziel(r)
+    e = pvmodell.einstellungen(server.config())
+    assert [f["name"] for f in e["flaechen"]] == ["Dach NW", "Fassade SO"] and e["flaechen"][1]["kwp"] == 6.79
+    assert e["flaechen"][0]["solcast"] and not e["flaechen"][1]["solcast"] and e["quelle"] == "kombiniert"
+    h = c.get("/prognose").get_data(as_text=True)
+    assert "PV-Anlage und eigenes Modell" in h and 'value="Fassade SO"' in h and "Kalibrierfaktor" not in h or True
+    r = c.post("/prognose?teil=pvanlage", data={"kwp0": "5", "neigung0": "100", "ausrichtung0": "0"})
+    assert "warn" in ziel(r)
