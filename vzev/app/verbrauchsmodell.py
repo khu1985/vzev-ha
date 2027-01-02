@@ -30,19 +30,27 @@ _PUFFER = {}
 _SPERRE = threading.Lock()
 
 
+def _zahl(v):
+    try:
+        return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def einstellungen(cfg):
     ha = cfg.get("homeassistant") or {}
-    wps = [dict(name=w.get("name") or w["entity"], entity=w["entity"]) for w in ha.get("waermepumpen") or []
-           if isinstance(w, dict) and w.get("entity")]
+    sommer = ha.get("wp_sommer_ab") or {}
+    wps = [dict(name=w.get("name") or w["entity"], entity=w["entity"], sommer_ab=_zahl(sommer.get(w["entity"])))
+           for w in ha.get("waermepumpen") or [] if isinstance(w, dict) and w.get("entity")]
     return dict(aussen=ha.get("aussentemperatur"), wetter=ha.get("wetterprognose"), wps=wps)
 
 
 # ---------------------------------------------------------------- Modell (Heizgradtage)
 
-def anpassen(tage):
+def anpassen(tage, sommer_ab=None):
     """tage = [(tagesmittel_aussen, kwh)] → dict(grund, anteil, grenze, n, r2) oder None (zu wenig Daten).
     Kleinste Quadrate für jede Heizgrenze 10–20 °C, die beste gewinnt; Grundwert und Anteil nie negativ."""
-    tage = [(t, e) for t, e in tage if t is not None and e is not None and e >= 0]
+    tage = [(t, e) for t, e in tage if t is not None and e is not None and e >= 0 and (sommer_ab is None or t < sommer_ab)]
     if len(tage) < MIN_TAGE:
         return None
     med = sorted(e for _, e in tage)[len(tage) // 2]
@@ -62,10 +70,13 @@ def anpassen(tage):
             best = (sse, a, b, g)
     sse, a, b, g = best
     sst = sum((e - mittel_e) ** 2 for _, e in tage)
-    return dict(grund=a, anteil=b, grenze=g, n=n, r2=1 - sse / sst if sst > 1e-9 else 0.0)
+    return dict(grund=a, anteil=b, grenze=g, n=n, r2=1 - sse / sst if sst > 1e-9 else 0.0, sommer_ab=sommer_ab)
 
 
 def tagesmenge(m, temperatur):
+    """kWh pro Tag; im Sommerbetrieb (Tagesmittel ab sommer_ab) schaltet die Wärmepumpe ab."""
+    if m.get("sommer_ab") is not None and temperatur >= m["sommer_ab"]:
+        return 0.0
     return m["grund"] + m["anteil"] * max(0.0, m["grenze"] - temperatur)
 
 
@@ -75,7 +86,7 @@ def modell(cfg, heute=None):
     e = einstellungen(cfg)
     if not e["aussen"] or not e["wps"]:
         return dict(wps=[], fehler="Aussentemperatur oder Wärmepumpen-Zähler fehlen")
-    key = ("modell", heute, e["aussen"], tuple(w["entity"] for w in e["wps"]))
+    key = ("modell", heute, e["aussen"], tuple((w["entity"], w.get("sommer_ab")) for w in e["wps"]))
     with _SPERRE:
         alt = _PUFFER.get("modell")
         if alt and alt[0] == key and (alt[1]["fehler"] is None or time.time() - alt[2] < 3600):
@@ -93,7 +104,7 @@ def modell(cfg, heute=None):
             for w in e["wps"]:
                 summen = sorted((d, s) for d, _, s in werte.get(w["entity"], []) if s is not None)
                 kwh = {d2: s2 - s1 for (d1, s1), (d2, s2) in zip(summen, summen[1:]) if (d2 - d1).days == 1}
-                m = anpassen([(temp.get(d), k) for d, k in kwh.items() if d in temp])
+                m = anpassen([(temp.get(d), k) for d, k in kwh.items() if d in temp], w.get("sommer_ab"))
                 paare = [(d, temp[d], kwh[d]) for d in sorted(kwh) if d in temp]
                 wps.append(dict(w, modell=m, tage=paare[-14:], paare=paare))
             letzte = max(temp) if temp else None
@@ -371,7 +382,8 @@ def treffer(db, cfg, heute=None, tage=30):
         except Exception:  # noqa: BLE001
             kr = None
         out.append(dict(name=w["name"], zeilen=zeilen, mittel=sum(g) / len(g) if g else None,
-                        mittel_modell=sum(gm) / len(gm) if gm else None, bereiche=nach_temperatur(wm), kruemmung=kr))
+                        mittel_modell=sum(gm) / len(gm) if gm else None, bereiche=nach_temperatur(wm), kruemmung=kr,
+                        **einzeltage(wm)))
     return out
 
 
@@ -380,7 +392,8 @@ def kruemmung(w):
     oder None. Deutlich besseres R² mit c > 0 heisst: bei Kälte steigt der Verbrauch stärker als linear."""
     import numpy as np
     m = w.get("modell")
-    paare = [(tp, k) for _, tp, k in w.get("paare") or [] if tp is not None and k is not None and k >= 0]
+    paare = [(tp, k) for _, tp, k in w.get("paare") or [] if tp is not None and k is not None and k >= 0
+             and (not m or m.get("sommer_ab") is None or tp < m["sommer_ab"])]
     if not m or len(paare) < MIN_TAGE:
         return None
     med = sorted(k for _, k in paare)[len(paare) // 2]
@@ -396,3 +409,20 @@ def kruemmung(w):
     besser = (r2q - m["r2"]) / (1 - m["r2"]) if m["r2"] < 1 - 1e-9 else 0.0   # Anteil des Restfehlers, den die Kurve erklärt
     return dict(r2_linear=m["r2"], r2_gekruemmt=r2q, c=float(c2), besser=besser,
                 deutlich=besser >= 0.25 and r2q - m["r2"] >= 0.005)
+
+
+def einzeltage(w):
+    """Alle Tage der Langzeit-Statistik einzeln: Liste nach Temperatur und Streudiagramm mit der Modellkurve."""
+    import diagramme
+    m = w.get("modell")
+    paare = [(d, tp, k) for d, tp, k in w.get("paare") or [] if tp is not None and k is not None]
+    tage = [dict(tag=d, temp=tp, ist=k, modell=tagesmenge(m, tp) if m else None) for d, tp, k in sorted(paare, key=lambda p: (p[1], p[0]))]
+    kurve = []
+    if m and paare:
+        lo, hi = min(p[1] for p in paare), max(p[1] for p in paare)
+        v = lo
+        while v <= hi + 1e-9:
+            kurve.append((v, tagesmenge(m, v)))
+            v += 0.25
+    punkte = [(tp, k, f"{d:%d.%m.%Y}: {tp:.1f} °C, {k:.1f} kWh") for d, tp, k in paare]
+    return dict(einzeln=tage, streu=diagramme.streu_temperatur(punkte, kurve))

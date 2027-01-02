@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.1
+
+- Verbrauchsmodell: Sommerbetrieb je Wärmepumpe einstellbar («… Sommerbetrieb ab … °C»). Liegt das Tagesmittel darüber, rechnet das Modell mit 0 kWh, und diese Tage zählen beim Lernen der Geraden nicht mit. Leer = läuft immer (z. B. Warmwasser).
+- Trefferquote Wärmepumpen: Alle Tage der Langzeit-Statistik einzeln – Streudiagramm Tagesverbrauch über Aussentemperatur mit der Modellkurve und Liste mit Datum, Temperatur, gemessen, Modell und Differenz (nach Temperatur sortiert, aufklappbar).
+
 ## 0.26.0
 
 - Prognose: Oben zusätzlich der prognostizierte Verbrauch für heute und morgen – Haus, jede Wärmepumpe (z. B. Heizung, Warmwasser) und gesamt, mit der erwarteten Aussentemperatur.

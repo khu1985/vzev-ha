@@ -379,3 +379,36 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
         + f'"></i>{escape(n)}</span>'
         for f, n, art in lg)
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'
+
+
+def streu_temperatur(punkte, kurve, hoehe=240, farbe=None):
+    """Tagesverbrauch über Tagesmittel aussen: punkte = [(°C, kWh, tip)], kurve = [(°C, kWh)] (Modell als Linie)."""
+    if not punkte:
+        return ""
+    farbe = farbe or FARBEN["netz"]
+    ts = [p[0] for p in punkte] + [k[0] for k in kurve]
+    t_lo, t_hi = min(ts) - 1, max(ts) + 1
+    ticks = _ticks(max([p[1] for p in punkte] + [k[1] for k in kurve] + [1]) * 1.08)
+    hi = ticks[-1]
+    links, rechts, unten, oben, breite = 52, 16, 30, 16, 1000
+    pw, ph = breite - links - rechts, hoehe - unten - oben
+    x = lambda v: links + (v - t_lo) / (t_hi - t_lo) * pw
+    y = lambda v: oben + ph - v / hi * ph
+    t = [f'<svg class="chart" viewBox="0 0 {breite} {hoehe}" role="img" aria-label="Verbrauch nach Temperatur" style="width:100%;min-width:480px;height:auto">']
+    for v in ticks:
+        t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                 f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v)}</text>')
+    schritt = 5 if t_hi - t_lo > 12 else 2
+    g = int(t_lo // schritt * schritt)
+    while g <= t_hi:
+        if g >= t_lo:
+            t.append(f'<text x="{x(g):.1f}" y="{hoehe - 10}" text-anchor="middle" class="ax">{g} °C</text>')
+        g += schritt
+    t.append(f'<text x="{links - 8}" y="10" text-anchor="end" class="ax" style="font-size:10px">kWh/Tag</text>')
+    for tc, k, tip in punkte:
+        t.append(f'<circle cx="{x(tc):.1f}" cy="{y(k):.1f}" r="4" fill="{farbe}" opacity="0.6"><title>{escape(tip)}</title></circle>')
+    if kurve:
+        t.append(f'<polyline points="{" ".join(f"{x(a):.1f},{y(b):.1f}" for a, b in kurve)}" fill="none" stroke="#16201C" stroke-width="1.6"/>')
+    t.append("</svg>")
+    return (f'<div class="legende"><span class="lg"><i style="background:{farbe}"></i>gemessener Tag</span>'
+            f'<span class="lg"><i style="background:#16201C"></i>Modell (Gerade)</span></div><div class="scroll">{"".join(t)}</div>')

@@ -160,7 +160,7 @@ Die App rechnet nach jeder Ablesung neu.</p>
 {% for t in vm.tage %}<tr><td class="l">{{ t.tag.strftime('%d.%m.') }}</td><td>{{ '%.1f'|format(t.temp) if t.temp is not none else '–' }}<div class="muted" style="font-size:11px">{{ t.quelle or '' }}</div></td>
 <td>{{ '%.1f'|format(t.haushalt) if t.haushalt is not none else '–' }}</td>{% for w in t.wp %}<td>{{ '%.1f'|format(w.kwh) if w.kwh is not none else '–' }}</td>{% endfor %}</tr>{% endfor %}</table></div>
 <table style="margin-top:12px"><tr><th class="l">Wärmepumpe</th><th class="l">gelernt</th><th>Tage</th><th>Güte R²</th></tr>
-{% for w in vm.modell.wps %}<tr><td class="l">{{ w.name }}</td><td class="l">{% if w.modell %}{{ '%.1f'|format(w.modell.grund) }} kWh/Tag + {{ '%.2f'|format(w.modell.anteil) }} kWh pro Grad unter {{ w.modell.grenze }} °C{% else %}zu wenig Daten{% endif %}</td>
+{% for w in vm.modell.wps %}<tr><td class="l">{{ w.name }}</td><td class="l">{% if w.modell %}{{ '%.1f'|format(w.modell.grund) }} kWh/Tag + {{ '%.2f'|format(w.modell.anteil) }} kWh pro Grad unter {{ w.modell.grenze }} °C{{ ', ab %g °C aus (Sommerbetrieb)'|format(w.modell.sommer_ab) if w.modell.sommer_ab is not none }}{% else %}zu wenig Daten{% endif %}</td>
 <td>{{ w.modell.n if w.modell else '–' }}</td><td>{{ '%.2f'|format(w.modell.r2) if w.modell else '–' }}</td></tr>{% endfor %}</table>
 <p class="muted">Gelernt aus der Langzeit-Statistik von Home Assistant (bis ein Jahr, Tagesmittel aussen und Tagesverbrauch jedes Zählers), einmal am Tag.
 Verteilt über den Tag nach dem Profil der letzten 2 Wochen. Haushalt: Tagesprofil der letzten 4 Wochen ohne Ladestation und Wärmepumpen, Werktag und Wochenende getrennt.
@@ -171,6 +171,8 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 <tr><td class="l">Aussentemperatur</td><td class="l"><input aria-label="Aussentemperatur" name="aussentemperatur" value="{{ vm.e.aussen or '' }}" placeholder="sensor.…_aussentemperatur" style="width:320px"></td></tr>
 <tr><td class="l">Wetterprognose</td><td class="l"><input aria-label="Wetterprognose" name="wetterprognose" value="{{ vm.e.wetter or '' }}" placeholder="weather.…" style="width:320px"></td></tr>
 <tr><td class="l">Wärmepumpen</td><td class="l">{{ vm.e.wps|map(attribute='name')|join(', ') or 'keine' }} <span class="muted">– unter Einstellungen → Zähler</span></td></tr>
+{% for w in vm.e.wps %}<tr><td class="l">{{ w.name }}: Sommerbetrieb ab</td><td class="l"><input aria-label="Sommerbetrieb {{ w.name }}" name="sommer_{{ w.entity }}" value="{{ '%g'|format(w.sommer_ab) if w.sommer_ab is not none else '' }}" style="width:70px"> °C Tagesmittel
+<span class="muted">darüber schaltet sie ab (0 kWh); leer = läuft immer</span></td></tr>{% endfor %}
 </table><p><button class="primary">Speichern</button></p></form></div>
 <div class="card"><h2>Trefferquote (Prognose vom Vortag)</h2>
 {% if treffer %}<div class="grid" style="margin-bottom:12px">
@@ -195,6 +197,11 @@ R² nahe 1: Temperatur erklärt den Verbrauch gut.</p>
 {% else %}<p class="muted">Noch keine ganzen Tage mit Prognose vom Vortag und Messung – erscheint ab übermorgen.</p>{% endif %}
 {% if w.bereiche %}<div class="scroll"><table style="margin-top:8px"><tr><th class="l">Aussen Ø (ganze Statistik)</th><th>Tage</th><th>Gemessen kWh/Tag</th><th>Modell kWh/Tag</th><th>Modell gegenüber gemessen</th></tr>
 {% for b in w.bereiche %}<tr><td class="l">{{ b.bereich }}</td><td>{{ b.n }}</td><td>{{ '%.1f'|format(b.ist) }}</td><td>{{ '%.1f'|format(b.modell) }}</td><td>{{ '%+.0f %%'|format(b.abw) if b.abw is not none else '–' }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if w.streu %}<details style="margin-top:8px"><summary>Alle {{ w.einzeln|length }} Tage einzeln (nach Temperatur)</summary>
+{{ w.streu|safe }}
+<div class="scroll"><table class="wide"><tr><th class="l">Tag</th><th>Aussen Ø °C</th><th>Gemessen kWh</th><th>Modell kWh</th><th>Differenz kWh</th></tr>
+{% for r in w.einzeln %}<tr><td class="l">{{ wt[r.tag.weekday()][:2] }} {{ r.tag.strftime('%d.%m.%Y') }}</td><td>{{ '%.1f'|format(r.temp) }}</td><td>{{ '%.1f'|format(r.ist) }}</td>
+<td>{{ '%.1f'|format(r.modell) if r.modell is not none else '–' }}</td><td>{{ '%+.1f'|format(r.modell - r.ist) if r.modell is not none else '–' }}</td></tr>{% endfor %}</table></div></details>{% endif %}
 {% if w.kruemmung %}{% set k = w.kruemmung %}<p class="muted">Güte R²: Gerade {{ '%.2f'|format(k.r2_linear) }}, gekrümmte Kurve {{ '%.2f'|format(k.r2_gekruemmt) }} –
 {% if k.deutlich and k.c > 0 %}<b>bei Kälte steigt der Verbrauch stärker als linear</b>; die Kurve erklärt {{ '%.0f'|format(k.besser * 100) }} % des verbleibenden Fehlers der Geraden.
 {% elif not k.deutlich %}die Gerade passt praktisch gleich gut.{% else %}bei Kälte steigt der Verbrauch eher schwächer als linear.{% endif %}</p>{% endif %}
@@ -224,6 +231,11 @@ def _messreihe(db, entity, von, bis, taeglich):
     s = pd.Series([w for _, w in roh], index=core.zeiten([t for t, _ in roh]))
     s = s[s.index.notna()]
     return vorschau._deltas(s[~s.index.duplicated(keep="last")], taeglich)
+
+
+def verbrauchsmodell_einstellungen(cfg):
+    import verbrauchsmodell
+    return verbrauchsmodell.einstellungen(cfg)
 
 
 def verbrauch(db, cfg, tag, heute=None):
@@ -415,6 +427,15 @@ def seite():
             if v and "." not in v:
                 return redirect("prognose?c=warn&msg=Entität als domain.name angeben, z. B. sensor.… oder weather.…#verbrauchsmodell")
             ha[k] = v or None
+        sommer = {}
+        for w in verbrauchsmodell_einstellungen(cfg)["wps"]:
+            v = (request.form.get("sommer_" + w["entity"]) or "").strip().replace(",", ".")
+            if v:
+                try:
+                    sommer[w["entity"]] = float(v)
+                except ValueError:
+                    return redirect("prognose?c=warn&msg=Sommerbetrieb als Temperatur in °C angeben, z. B. 18#verbrauchsmodell")
+        ha["wp_sommer_ab"] = sommer or None
         seiten.abschnitt_speichern("homeassistant", ha)
         S.log.info("Verbrauchsmodell: Entitäten geändert")
         return redirect("prognose?msg=Gespeichert#verbrauchsmodell")

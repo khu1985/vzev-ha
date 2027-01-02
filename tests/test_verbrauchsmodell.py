@@ -101,3 +101,22 @@ def test_trefferquote_wp(tmp_path, monkeypatch):
     z = tr[0]["zeilen"][0]
     assert abs(z["prognose"] - 12) < 0.01 and abs(z["ist"] - 14.4) < 0.2 and abs(z["modell_ist"] - 14) < 0.01
     assert z["abw"] < 0 and tr[0]["mittel"] is not None
+
+
+def test_sommerbetrieb():
+    # Heizung: 1 kWh Grund + 1.5 kWh/Grad unter 16 °C, ab 18 °C aus (0 kWh)
+    tage = [(t, 0.0 if t >= 18 else 1 + 1.5 * max(0, 16 - t)) for t in [x / 2 for x in range(-10, 50)]]
+    ohne = V.anpassen(tage)
+    mit = V.anpassen(tage, 18)
+    assert V.tagesmenge(mit, 20) == 0 and V.tagesmenge(mit, 17.9) > 0.5
+    assert abs(mit["grund"] - 1) < 0.2 and mit["r2"] > ohne["r2"]
+    cfg = {"homeassistant": {"waermepumpen": [{"name": "Heizung", "entity": "sensor.hz"}], "wp_sommer_ab": {"sensor.hz": 18}}}
+    assert V.einstellungen(cfg)["wps"][0]["sommer_ab"] == 18.0
+
+
+def test_einzeltage():
+    paare = [(date(2026, 11, d), 10 - d / 2, 5 + d) for d in range(1, 21)]
+    w = dict(modell=V.anpassen([(t, k) for _, t, k in paare]), paare=paare)
+    e = V.einzeltage(w)
+    assert len(e["einzeln"]) == 20 and e["einzeln"][0]["temp"] <= e["einzeln"][-1]["temp"]
+    assert "<circle" in e["streu"] and "20.11.2026" in e["streu"]
