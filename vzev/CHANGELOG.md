@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1
+
+- Batterie: Karte «Was bringt die Steuerung?» wieder entfernt – die Auswertung der Steuerung kommt später in Auswertung und Abrechnung. Die Berechnung (batteriebilanz.py) bleibt dafür erhalten.
+
 ## 0.27.0
 
 - Batterie: Neue Karte «Was bringt die Steuerung?» – Wasserfall in Franken für gestern und heute (ohne Steuerung → Netzladung → Netzbezug Haus → Verschleiss → Restwert Batterie → mit Steuerung) und eine Tabelle mit der Ersparnis der letzten 14 Tage. Verglichen wird mit normalem Eigenverbrauch bei gleichem Verbrauch, gleicher PV und gleichem Ladestand um Mitternacht, aus den Tageszählern des Wechselrichters und den dynamischen Endpreisen.

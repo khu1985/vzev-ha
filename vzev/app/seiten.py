@@ -744,23 +744,6 @@ Der Ziel-SOC wechselt jeweils 1 Minute vor einem neuen Abschnitt, damit der trä
 Grundlage sind Prognosen – weicht die Sonne ab, rechnet die App nach jeder Ablesung neu.</p></div>
 """
 
-BILANZ = """<div class="card klapp" id="bilanz"><h2>Was bringt die Steuerung?</h2>
-{% if fehlt %}<p class="muted">Dafür braucht es die Tageszähler des Wechselrichters: {{ fehlt|join(', ') }} – unter Einstellungen → Zähler (Wechselrichter).</p>
-{% elif not tage %}<p class="muted">Noch keine Tage mit dynamischen Preisen und vollständigen Messwerten.</p>
-{% else %}
-{% for b, wf in wfs %}<h3 style="margin:8px 0 4px">{{ 'Heute bis ' ~ b.bis.strftime('%H:%M') if b.tag == heute else 'Gestern' if b.tag == gestern else b.tag.strftime('%d.%m.') }}:
-{{ 'gespart' if b.ersparnis >= 0 else 'Mehrkosten' }} {{ '%.2f'|format(b.ersparnis|abs) }} Fr.</h3>{{ wf|safe }}{% endfor %}
-<div class="scroll"><table class="wide" style="margin-top:10px"><tr><th class="l">Tag</th><th>Ohne Steuerung Fr.</th><th>Netzladung Fr.</th><th>Netzbezug Haus Fr.</th><th>Verschleiss Fr.</th><th>Restwert Fr.</th><th>Mit Steuerung Fr.</th><th>Ersparnis Fr.</th></tr>
-{% for b in tage %}<tr><td class="l">{{ b.tag.strftime('%d.%m.') }}{{ ' (bis ' ~ b.bis.strftime('%H:%M') ~ ')' if not b.vollstaendig }}</td><td>{{ '%.2f'|format(b.kosten_ohne) }}</td><td>{{ '%+.2f'|format(b.netzladung) }}</td>
-<td>{{ '%+.2f'|format(b.haus) }}</td><td>{{ '%+.2f'|format(b.verschleiss) }}</td><td>{{ '%+.2f'|format(b.restwert) }}</td><td>{{ '%.2f'|format(b.kosten_mit) }}</td><td><b>{{ '%+.2f'|format(b.ersparnis) }}</b></td></tr>{% endfor %}
-{% set voll = tage|selectattr('vollstaendig')|list %}{% if voll %}<tr><td class="l"><b>Summe {{ voll|length }} ganze Tage</b></td><td colspan="6"></td><td><b>{{ '%+.2f'|format(voll|sum(attribute='ersparnis')) }}</b></td></tr>{% endif %}</table></div>
-<p class="muted">Vergleich mit normalem Eigenverbrauch (Batterie lädt nur aus PV-Überschuss und entlädt, sobald das Haus Strom braucht), bei gleichem Verbrauch,
-gleicher PV und gleichem Ladestand um Mitternacht. <b>Netzladung</b>: Kosten für Strom, der aus dem Netz in die Batterie ging (geschätzt: was nicht aus PV-Überschuss
-kommen konnte). <b>Netzbezug Haus</b>: so viel weniger (−) oder mehr (+) kostete der übrige Netzbezug und die Einspeisung. <b>Verschleiss</b>: zusätzlich entladene kWh
-× {{ '%.0f'|format(r.verschleiss_rp) }} Rp. <b>Restwert</b>: mehr Energie am Tagesende in der Batterie zählt zum günstigsten Preis des Tages ÷ Wirkungsgrad (−).
-Alles mit Endpreis inkl. Konzession und MWST; Einspeisung zum Rücklieferpreis.</p>{% endif %}</div>
-"""
-
 STEUERUNG_FORM = """<form method="post" action="batterie?teil=steuerung" class="card"><h2>Einstellungen Batteriesteuerung</h2><table class="form">
 <tr><td class="l">Nutzbare Kapazität</td><td class="l"><input aria-label="Nutzbare Kapazität" name="kapazitaet_kwh" value="{{ r.kapazitaet_kwh }}" style="width:80px"> kWh</td></tr>
 <tr><td class="l">Reserve</td><td class="l"><input aria-label="Reserve" name="reserve_prozent" value="{{ r.reserve_prozent }}" style="width:80px"> % <span class="muted">nie darunter entladen (Notstrom)</span></td></tr>
@@ -773,20 +756,6 @@ STEUERUNG_FORM = """<form method="post" action="batterie?teil=steuerung" class="
 <tr><td class="l">Backup-SOC im Wechselrichter</td><td class="l"><input aria-label="Entität Backup-SOC" name="backup_soc_entity" value="{{ r.backup_soc_entity }}" style="width:260px"> <span class="muted">nur zur Anzeige und Kontrolle</span></td></tr>
 </table><p><button class="primary">Speichern</button> <span class="muted">Wirkungsgrad ({{ (r.wirkungsgrad * 100)|round(0)|int }} %) unter Einstellungen → Regeln.</span></p></form>
 """
-
-
-def bilanz_karte(cfg):
-    """Karte «Was bringt die Steuerung?»: Wasserfall in Franken für gestern und heute, Tabelle der letzten 14 Tage."""
-    import batteriebilanz as BB
-    import batterieplan
-    import diagramme
-    heute = date.today()
-    fehlt = BB.fehlende_sensoren(cfg)
-    tage = [] if fehlt else BB.tage(S.collector._db, cfg, heute)
-    wfs = [(b, diagramme.wasserfall(BB.schritte(b))) for b in tage if b["tag"] in (heute, heute - timedelta(days=1))]
-    wfs.sort(key=lambda x: x[0]["tag"])
-    return diagramme.STIL + render_template_string(BILANZ, fehlt=fehlt, tage=tage, wfs=wfs, heute=heute, gestern=heute - timedelta(days=1),
-                                                   r=batterieplan.regeln(cfg))
 
 
 def statistik_formular(cfg):
@@ -852,7 +821,7 @@ def batterie():
     bp = batterieplan.berechnen(S.collector._db, cfg)
     import sensoren
     ist = batterieplan.eingestellt(bp["regeln"], S.collector) if bp["soc"] is not None else None
-    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ist=ist, ab=batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], bp["regeln"])[:16], praefix=sensoren.einstellungen(cfg)[1]) + bilanz_karte(cfg)
+    plan_html = render_template_string(BATTERIEPLAN, bp=bp, ist=ist, ab=batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], bp["regeln"])[:16], praefix=sensoren.einstellungen(cfg)[1])
     return S.page("Batterie", plan_html + render_template_string(BATTERIE, r=r, monate=monate, akt=akt, monat=date.today().strftime("%m.%Y"), p=preis_infos(),
                                                      soc=soc, **statistik_formular(cfg)) + render_template_string(STEUERUNG_FORM, r=bp["regeln"], strategien=batterieplan.STRATEGIEN))
 

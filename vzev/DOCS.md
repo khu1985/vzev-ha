@@ -353,7 +353,6 @@ Vor 18 Uhr sind die Preise für morgen noch nicht publiziert. Bis dahin rechnet 
 
 **Nachtruhe** (Standard 23:00–07:00): Der Plan wird zu Beginn einmal berechnet und gilt bis zum Ende unverändert – die Preise für den nächsten Tag sind dann schon publiziert. Neu gerechnet wird nur bei geänderten Einstellungen. Leere Zeiten schalten die Nachtruhe aus.
 
-**Was bringt die Steuerung?** (Seite «Batterie»): Pro Tag die Kosten mit Steuerung gegenüber normalem Eigenverbrauch (Batterie lädt nur aus PV-Überschuss und entlädt bei Bedarf), simuliert mit demselben Hausverbrauch, derselben PV und demselben Ladestand um Mitternacht. Der Wasserfall zerlegt den Unterschied: Kosten der Netzladung, günstigerer übriger Netzbezug, zusätzlicher Verschleiss und der Restwert dessen, was am Tagesende mehr in der Batterie ist (günstigster Preis des Tages ÷ Wirkungsgrad). Dafür braucht es die Tageszähler des Wechselrichters (PV, Netzbezug, Einspeisung, Batterie geladen und entladen) und den Ladestand. Die Netzladung ist geschätzt: was geladen wurde, aber nicht aus PV-Überschuss kommen konnte.
 
 ## Verbrauchsprognose mit Aussentemperatur
 

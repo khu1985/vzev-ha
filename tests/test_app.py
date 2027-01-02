@@ -935,7 +935,6 @@ def test_batteriesteuerung_seite_und_einstellungen(app):
     server, c, d, quelle = app
     warten(server)
     h = c.get("/batterie").get_data(as_text=True)
-    assert "Was bringt die Steuerung?" in h and "netz_bezug_heute" in h   # Tageszähler fehlen in der Testkonfiguration
     assert "Batteriesteuerung" in h and "Einstellungen Batteriesteuerung" in h and "_batterie_backup_soc" in h
     r = c.post("/batterie?teil=steuerung", data={"kapazitaet_kwh": "25", "reserve_prozent": "15", "max_netz_prozent": "100",
                                                  "ladeleistung_kw": "13.5", "verschleiss_rp": "5", "backup_soc_entity": "number.solis_backup_soc"})
