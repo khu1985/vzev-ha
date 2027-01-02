@@ -134,3 +134,21 @@ def test_ziel_soc_pro_abschnitt():
         if a["modus"] in ("normal", "entladen"):
             assert a["ziel"] == 15
     assert ab[0]["ziel"] == B.backup_soc(plan, 40, r)[0]   # gleich wie der Sensor jetzt
+
+
+def test_nach_mitternacht_nicht_billig_entladen():
+    """Nur heutige Preise bekannt (vor 18 Uhr), Batterie voll geladen: die günstigen Morgenstunden halten,
+    auch wenn am Plan-Ende Energie übrig bleibt – sie dient dem nächsten Tag."""
+    from datetime import datetime, timedelta
+    start = datetime(2027, 1, 2, 6, 0)
+    v = []
+    for q in range(72):   # 06:00 bis Mitternacht
+        z = start + timedelta(minutes=15 * q)
+        p = 9.6 if z.hour < 7 else 33 if z.hour < 16 else 45
+        pv = 6.0 if 10 <= z.hour < 14 else 0
+        netto = (1.4 - pv) / 4
+        v.append((z, p, max(netto, 0), max(-netto, 0)))
+    plan = B.planen(v, 77, dict(R, reserve_prozent=10))
+    frueh = [p for p in plan if p["zeit"].hour < 7]
+    assert all(p["modus"] == "halten" for p in frueh)
+    assert plan[-1]["soc"] > 20    # Rest bleibt für morgen

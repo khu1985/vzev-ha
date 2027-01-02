@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.2
+
+- Batteriesteuerung: nach Mitternacht nicht mehr billig entladen. Bis 18 Uhr kennt die App nur die Preise bis Mitternacht; was dann in der Batterie wäre, hat sie als «übrig» auf die günstigen Morgenstunden verteilt (z. B. ab 06:15 zu 9.6 Rp.). Energie am Ende des Plans dient jetzt dem nächsten Tag – entladen wird auch mit ihr nur, wo der Preis über Ladepreis ÷ Wirkungsgrad + Verschleiss liegt.
+
 ## 0.24.1
 
 - Batteriesteuerung: Jeder Abschnitt im Plan zeigt den Ziel-SOC (Backup-SOC), den der Sensor dann setzt – auch als Attribut `plan` am Sensor.

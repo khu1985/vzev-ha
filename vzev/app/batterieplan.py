@@ -140,8 +140,10 @@ def planen(viertel, soc_prozent, r):
             netz[c] += x
         else:
             verlauf = neu
-    # Rest verwenden: was am Ende sonst übrig bliebe, doch noch einsetzen (teuerste zuerst)
-    for j in sorted((t for t in range(n) if bedarf[t] - bedient[t] > EPS), key=lambda t: -preis[t]):
+    # Rest verwenden: was am Ende sonst übrig bliebe, doch noch einsetzen (teuerste zuerst) – aber nur über der Schwelle.
+    # Der Plan endet mit den bekannten Preisen (vor 18 Uhr: heute Mitternacht); was dann in der Batterie ist, dient dem
+    # nächsten Tag und ist mindestens so viel wert wie das Nachladen. Billig verbrauchen wäre ein Verlust.
+    for j in sorted((t for t in range(n) if bedarf[t] - bedient[t] > EPS and preis[t] >= schwelle), key=lambda t: -preis[t]):
         menge = min(bedarf[j] - bedient[j], min(verlauf[j:]) - e_min)
         if menge <= 0.005:
             continue
