@@ -345,7 +345,7 @@ mode: restart
 Abrechnung: Netzstrom, der über die Batterie im Haus verbraucht wird, steht auf der Rechnung als «Speicher» zum
 vZEV-Preis (zuerst geladen, zuerst verbraucht); das Laden aus dem Netz bezahlt der Betreiber.
 
-Auf der Seite «Prognose» zeigt das Diagramm «Batterie» unter der PV-Prognose den Plan des gewählten Tages: Balken für Laden (grün aus PV, blau aus dem Netz) und Entladen (rot), den geplanten (gestrichelt) und gemessenen (durchgezogen) Ladestand und den Ziel-SOC als Treppe. Im oberen Diagramm ist der Verbrauch analog gestrichelt (Prognose) und durchgezogen (gemessen).
+Auf der Seite «Prognose» zeigt das Diagramm «Batterie» unter der PV-Prognose den gewählten Tag: schraffierte Balken für geplantes Laden (grün, davon aus dem Netz blau) und Entladen (rot), ausgefüllte Balken für das tatsächliche Laden und Entladen (aus dem gemessenen Ladestand), den Ladestand geplant (gestrichelt) und tatsächlich (durchgezogen) und den Ziel-SOC als Treppe. Die App merkt sich den Plan jeder Viertelstunde 14 Tage lang, damit auch vergangene Stunden den Vergleich zeigen. Im oberen Diagramm ist der Verbrauch analog gestrichelt (Prognose) und durchgezogen (gemessen).
 
 Der Ziel-SOC wechselt jeweils 1 Minute vor einem neuen Abschnitt (Trägheit des Wechselrichters). Würde die Sonne die Batterie später ohnehin über voll laden, wird davor entladen, solange der Preis über Rücklieferpreis ÷ Wirkungsgrad + Verschleiss liegt.
 

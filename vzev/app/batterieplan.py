@@ -411,3 +411,40 @@ def abschnitte(plan):
             out.append(dict(von=p["zeit"], bis=p["zeit"] + timedelta(minutes=15), modus=p["modus"], preis_min=p["preis"],
                             preis_max=p["preis"], netz_kwh=p["netz_kwh"], soc_bis=p["soc"], annahme=p.get("annahme", False)))
     return out
+
+
+def _init_verlauf(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS batterieplan_verlauf (zeit TEXT PRIMARY KEY, soc_vorher REAL, soc REAL,
+        netz_kwh REAL, ziel INTEGER, stand TEXT)""")
+
+
+def speichern(db, bp, jetzt=None):
+    """Plan ab der laufenden Viertelstunde merken: vergangene Viertelstunden behalten so den zuletzt geplanten Wert –
+    für den Vergleich «geplant» und «tatsächlich» im Diagramm."""
+    plan = bp.get("plan") or []
+    if not plan or bp.get("soc") is None:
+        return
+    jetzt = jetzt or datetime.now()
+    ziel = {}
+    for a in mit_ziel(abschnitte(plan), bp["soc"], bp["regeln"]):
+        z = a["von"]
+        while z < a["bis"]:
+            ziel[z] = a["ziel"]
+            z += timedelta(minutes=15)
+    vorher, rows = bp["soc"], []
+    for p in plan:
+        rows.append((p["zeit"].isoformat(timespec="minutes"), vorher, p["soc"], p["netz_kwh"], ziel.get(p["zeit"]), jetzt.isoformat(timespec="seconds")))
+        vorher = p["soc"]
+    with db() as c:
+        _init_verlauf(c)
+        c.executemany("INSERT OR REPLACE INTO batterieplan_verlauf VALUES (?, ?, ?, ?, ?, ?)", rows)
+        c.execute("DELETE FROM batterieplan_verlauf WHERE zeit < ?", ((jetzt - timedelta(days=14)).isoformat(timespec="minutes"),))
+
+
+def verlauf_tag(db, tag):
+    """Gemerkter Plan eines Tages: {zeit: (soc_vorher, soc, netz_kwh, ziel)}."""
+    with db() as c:
+        _init_verlauf(c)
+        rows = c.execute("SELECT zeit, soc_vorher, soc, netz_kwh, ziel FROM batterieplan_verlauf WHERE zeit >= ? AND zeit < ?",
+                         (tag.isoformat(), (tag + timedelta(days=1)).isoformat())).fetchall()
+    return {datetime.fromisoformat(z): (a, b, n, zi) for z, a, b, n, zi in rows}

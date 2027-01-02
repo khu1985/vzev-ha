@@ -141,8 +141,9 @@ SEITE = """
 <p class="muted">Prognose von Solcast in Halbstunden, gestrichelt mit Bandbreite (10 % / 90 %). Gemessen: PV-Ertrag des Wechselrichters.
 Verbrauch (1. OG, 2. OG, Allgemein inkl. Wärmepumpen, ohne Ladestation): gestrichelt die Prognose – {{ 'Haushalt nach Tagesprofil plus Wärmepumpen nach Aussentemperatur, siehe «Verbrauchsmodell»' if vm.aktiv else 'Mittel der letzten 4 Wochen zur gleichen Uhrzeit' }} –, durchgezogen der gemessene Wert.</p></div>
 <div class="card"><h2>Batterie</h2>{{ chart_batt|safe }}
-<p class="muted">Balken: geplantes Laden (grün aus PV, blau aus dem Netz) und Entladen (rot) in kW pro Viertelstunde, aus dem <a href="batterie#steuerung">Batterieplan</a>.
-Rechte Achse: Ladestand geplant (gestrichelt) und gemessen (durchgezogen) sowie der Ziel-SOC, den der Sensor als Backup-SOC setzt (schwarze Treppe).</p></div>
+<p class="muted">Balken in kW pro Viertelstunde: schraffiert geplant laut <a href="batterie#steuerung">Batterieplan</a> (Laden grün, davon aus dem Netz blau, Entladen rot),
+ausgefüllt was tatsächlich geladen oder entladen wurde (aus der Änderung des gemessenen Ladestands). Rechte Achse: Ladestand geplant (gestrichelt) und
+tatsächlich (durchgezogen) sowie der Ziel-SOC, den der Sensor als Backup-SOC setzt (schwarze Treppe). Für vergangene Viertelstunden zeigt es den Plan, wie er zuletzt stand.</p></div>
 {% if preis_info %}<div class="card"><h2>Günstig aus dem Netz laden</h2>
 {% if fenster %}<table><tr><th class="l">Zeitfenster</th><th>Ø Preis Rp./kWh</th><th>{{ 'aus dem Netz kWh' if aus_plan else 'Fehlt aus PV kWh' }}</th></tr>
 {% for f in fenster %}<tr><td class="l">{{ f.von }}–{{ f.bis }}</td><td>{{ '%.1f'|format(f.preis) }}</td><td>{{ '%.1f'|format(f.fehlt) }}</td></tr>{% endfor %}</table>
@@ -232,37 +233,65 @@ def verbrauch_gemessen(db, cfg, d):
 
 
 def batterie_diagramm(db, cfg, bp, d, jetzt_m):
-    """Zweites Diagramm: geplantes Laden/Entladen, SOC geplant und gemessen, Ziel-SOC (Backup) für den Tag d."""
+    """Zweites Diagramm für den Tag d: geplant (gemerkter Plan für Vergangenes, aktueller Plan ab jetzt) und tatsächlich
+    (aus dem gemessenen Ladestand)."""
     import batterieplan
     import diagramme
     r = bp["regeln"]
-    plan, vorher = [], bp["soc"]
-    for p in bp["plan"]:
-        if p["zeit"].date() == d and vorher is not None:
-            plan.append((p["zeit"].hour * 60 + p["zeit"].minute, vorher, p["soc"], p["netz_kwh"]))
-        vorher = p["soc"]
-    ziel = []
+    cap = float(r["kapazitaet_kwh"])
+    geplant = {}
+    try:
+        for z, (a, b, n, zi) in batterieplan.verlauf_tag(db, d).items():
+            geplant[z] = (a, b, n, zi)
+    except Exception as e:  # noqa: BLE001
+        S.log.debug("Batterieplan-Verlauf: %s", e)
+    ziel_jetzt = {}
     for a in batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], r):
-        von, bis = a["von"], a["bis"]
-        if von.date() > d or bis <= datetime.combine(d, datetime.min.time()):
+        z = a["von"]
+        while z < a["bis"]:
+            ziel_jetzt[z] = a["ziel"]
+            z += timedelta(minutes=15)
+    vorher = bp["soc"]
+    for p in bp["plan"]:   # der aktuelle Plan ersetzt Gemerktes ab der laufenden Viertelstunde
+        if vorher is not None:
+            geplant[p["zeit"]] = (vorher, p["soc"], p["netz_kwh"], ziel_jetzt.get(p["zeit"]))
+        vorher = p["soc"]
+    tag = sorted((z, w) for z, w in geplant.items() if z.date() == d)
+    plan = [(z.hour * 60 + z.minute, a, b, n) for z, (a, b, n, _) in tag]
+    ziel = []
+    for z, (_, _, _, zi) in tag:
+        m = z.hour * 60 + z.minute
+        if zi is None:
             continue
-        m0 = 0 if von.date() < d else von.hour * 60 + von.minute
-        m1 = 1440 if bis.date() > d else bis.hour * 60 + bis.minute
-        ziel.append((m0, m1, a["ziel"]))
+        if ziel and ziel[-1][1] == m and ziel[-1][2] == zi:
+            ziel[-1] = (ziel[-1][0], m + 15, zi)
+        else:
+            ziel.append((m, m + 15, zi))
     soc_ist = []
     e = ((cfg.get("homeassistant") or {}).get("solis") or {}).get("batterie_soc")
     if e and d <= date.today():
         with db() as c:
             rows = c.execute("SELECT ts, wert FROM messwerte WHERE entity=? AND ts >= ? AND ts < ? ORDER BY ts",
-                             (e, d.isoformat(), (d + timedelta(days=1)).isoformat())).fetchall()
+                             (e, (d - timedelta(minutes=20)).isoformat(), (d + timedelta(days=1, minutes=20)).isoformat())).fetchall()
         import core
         for ts, w in zip(core.zeiten([t for t, _ in rows]), [w for _, w in rows]):
             try:
-                if ts is not None and ts.date() == d:
-                    soc_ist.append((ts.hour * 60 + ts.minute + ts.second / 60, float(w)))
-            except (TypeError, ValueError):
+                soc_ist.append((ts.to_pydatetime(), float(w)))
+            except (TypeError, ValueError, AttributeError):
                 pass
-    return diagramme.batterie_tag(plan, soc_ist, ziel, float(r["kapazitaet_kwh"]), jetzt=jetzt_m)
+    # tatsächlich geladen/entladen pro Viertelstunde: Änderung des Ladestands zwischen den Ablesungen an den Grenzen
+    an_grenze = {}
+    for ts, w in soc_ist:
+        q = ts.replace(second=0, microsecond=0) - timedelta(minutes=ts.minute % 15)
+        if ts - q <= timedelta(minutes=5):
+            an_grenze.setdefault(q, w)
+    ist_kw = []
+    for q, w in sorted(an_grenze.items()):
+        n = an_grenze.get(q + timedelta(minutes=15))
+        if n is not None and q.date() == d:
+            ist_kw.append((q.hour * 60 + q.minute, (n - w) / 100 * cap * 4))
+    punkte = [(ts.hour * 60 + ts.minute, w) for ts, w in soc_ist if ts.date() == d]
+    return diagramme.batterie_tag(plan, punkte, ziel, cap, jetzt=jetzt_m, ist_kw=ist_kw)
 
 
 def ueblicher_verbrauch(db, cfg, heute):

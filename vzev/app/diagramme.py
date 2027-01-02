@@ -265,14 +265,16 @@ def prognose_tag(pv, gemessen=(), verbrauch=(), preis=(), fenster=(), hoehe=280,
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'
 
 
-def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None):
-    """Batterie über einen Tag: Laden (+) und Entladen (−) in kW als Balken pro Viertelstunde (links),
-    SOC geplant gestrichelt, SOC gemessen durchgezogen und Ziel-SOC (Backup) als Treppe in % (rechts).
-    plan = [(minute, soc_vorher, soc_nachher, netz_kwh)]; soc_ist = [(minute, %)]; ziel = [(von_minute, bis_minute, %)]."""
+def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt=None, ist_kw=()):
+    """Batterie über einen Tag. Links kW: geplantes Laden (+) / Entladen (−) schraffiert, tatsächliches ausgefüllt.
+    Rechts %: SOC geplant gestrichelt, tatsächlich durchgezogen, Ziel-SOC (Backup) als Treppe.
+    plan = [(minute, soc_vorher, soc_nachher, netz_kwh)]; soc_ist = [(minute, %)]; ziel = [(von, bis, %)];
+    ist_kw = [(minute, kW)] aus dem gemessenen Ladestand."""
     if not plan and not soc_ist:
         return '<p class="muted">Für diesen Tag gibt es keinen Batterieplan und keine gemessenen Werte.</p>'
-    kw = [(m, (b - a) / 100 * kapazitaet * 4, n * 4) for m, a, b, n in plan]   # Änderung des Inhalts → kW, davon aus dem Netz
-    lo = min([k for _, k, _ in kw] + [0]); hi_ = max([k for _, k, _ in kw] + [n for _, _, n in kw] + [0.5])
+    kw = [(m, (b - a) / 100 * kapazitaet * 4, n * 4) for m, a, b, n in plan]
+    alle = [k for _, k, _ in kw] + [n for _, _, n in kw] + [k for _, k in ist_kw]
+    lo, hi_ = min(alle + [0]), max(alle + [0.5])
     ticks = _ticks(max(hi_, -lo) * 1.08)
     top = ticks[-1]
     bot = -top if lo < 0 else 0
@@ -283,7 +285,11 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
     yr = lambda v: oben + ph - v / 100 * ph
     fokus = jetzt if jetzt is not None else (plan[0][0] if plan else 0)
     t = [f'<svg class="chart"{_fokus(fokus, links, pw, breite)} viewBox="0 0 {breite} {hoehe}" role="img" aria-label="Batterie" style="width:100%;min-width:560px;height:auto">']
-    werte = [v for v in ticks] + ([-v for v in ticks[1:]] if bot < 0 else [])
+    t.append("<defs>" + "".join(
+        f'<pattern id="bs-{n}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+        f'<rect width="5" height="5" fill="{f}" opacity="0.12"/><line x1="0" y1="0" x2="0" y2="5" stroke="{f}" stroke-width="2"/></pattern>'
+        for n, f in (("pv", FARBEN["rueck"]), ("netz", FARBEN["netz"]), ("ent", FARBEN["uebrige"]))) + "</defs>")
+    werte = list(ticks) + ([-v for v in ticks[1:]] if bot < 0 else [])
     for v in sorted(werte):
         t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
                  f'<text x="{links - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="ax">{_zahl(v, 1 if top < 5 else 0)}</text>')
@@ -293,27 +299,41 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
              f'<text x="{breite - rechts + 8}" y="11" class="ax" style="font-size:10px">SOC %</text>')
     for h in range(0, 25, 3):
         t.append(f'<text x="{x(h * 60):.1f}" y="{hoehe - 8}" text-anchor="middle" class="ax">{h:02d}</text>')
-    w = x(15) - x(0) - 1
-    for m, k, n in kw:   # Balken: Laden grün (davon aus dem Netz blau), Entladen rot
+    w = x(15) - x(0)
+
+    def balken(m, v, fill, rand, breite_anteil=1.0, versatz=0.0):
+        x0 = x(m) + w * versatz + 0.5
+        y0, y1 = (y(v), y(0)) if v >= 0 else (y(0), y(v))
+        t.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{w * breite_anteil - 1:.1f}" height="{max(y1 - y0, 0):.1f}" fill="{fill}"'
+                 + (f' stroke="{rand}" stroke-width="0.6"' if rand else "") + "/>")
+    for m, k, n in kw:   # geplant: schraffiert (Laden aus PV grün, aus dem Netz blau, Entladen rot)
         if k >= 0:
-            t.append(f'<rect x="{x(m) + .5:.1f}" y="{y(k):.1f}" width="{w:.1f}" height="{y(0) - y(k):.1f}" fill="{FARBEN["rueck"]}" opacity="0.75"/>')
+            balken(m, k, "url(#bs-pv)", FARBEN["rueck"])
             if n > 0.01:
-                nn = min(n, k) if k > 0 else n
-                t.append(f'<rect x="{x(m) + .5:.1f}" y="{y(nn):.1f}" width="{w:.1f}" height="{y(0) - y(nn):.1f}" fill="{FARBEN["netz"]}" opacity="0.85"/>')
+                balken(m, min(n, k) if k > 0 else n, "url(#bs-netz)", FARBEN["netz"])
         else:
-            t.append(f'<rect x="{x(m) + .5:.1f}" y="{y(0):.1f}" width="{w:.1f}" height="{y(k) - y(0):.1f}" fill="{FARBEN["uebrige"]}" opacity="0.7"/>')
+            balken(m, k, "url(#bs-ent)", FARBEN["uebrige"])
+    for m, k in ist_kw:  # tatsächlich: ausgefüllt, schmaler in der Mitte, damit die Planung sichtbar bleibt
+        if abs(k) > 0.02:
+            balken(m, k, FARBEN["rueck"] if k > 0 else FARBEN["uebrige"], "", 0.5, 0.25)
     t.append(f'<line x1="{links}" x2="{breite - rechts}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="#8A948E" stroke-width="1"/>')
     if ziel:
         d = ""
         for i, (a, b, v) in enumerate(ziel):
             d += (f"M{x(a):.1f},{yr(v):.1f}" if i == 0 or ziel[i - 1][1] != a else f" V{yr(v):.1f}") + f" H{x(b):.1f}"
-            if i + 1 < len(ziel) and ziel[i + 1][0] != b:
-                d += " "
         t.append(f'<path d="{d}" fill="none" stroke="#16201C" stroke-width="1.4" opacity="0.7"/>')
-    if plan:
-        pts = [(plan[0][0], plan[0][1])] + [(m + 15, b) for m, _, b, _ in plan]
-        t.append(f'<polyline points="{" ".join(f"{x(m):.1f},{yr(v):.1f}" for m, v in pts)}" fill="none" '
-                 f'stroke="{FARBEN["solar"]}" stroke-width="2" stroke-dasharray="6 4"/>')
+    if plan:   # SOC geplant gestrichelt (Lücken im Verlauf nicht verbinden)
+        stuecke, akt = [], []
+        for i, (m, a, b, _) in enumerate(plan):
+            if not akt or plan[i - 1][0] + 15 != m:
+                if akt:
+                    stuecke.append(akt)
+                akt = [(m, a)]
+            akt.append((m + 15, b))
+        stuecke.append(akt)
+        for s in stuecke:
+            t.append(f'<polyline points="{" ".join(f"{x(m):.1f},{yr(v):.1f}" for m, v in s)}" fill="none" '
+                     f'stroke="{FARBEN["solar"]}" stroke-width="2" stroke-dasharray="6 4"/>')
     if soc_ist:
         t.append(f'<polyline points="{" ".join(f"{x(m):.1f},{yr(v):.1f}" for m, v in soc_ist)}" fill="none" '
                  f'stroke="{FARBEN["solar"]}" stroke-width="2.4" stroke-linejoin="round"/>')
@@ -324,30 +344,38 @@ def batterie_tag(plan=(), soc_ist=(), ziel=(), kapazitaet=25.0, hoehe=240, jetzt
         for q in range(int(a) // 15 * 15, int(b), 15):
             zq[q] = v
     pq = {m: (a, b, k, n) for (m, a, b, _), (_, k, n) in zip(plan, kw)}
-    iq = {}
+    iq, kq = {}, dict(ist_kw)
     for m, v in soc_ist:
         iq[int(m) // 15 * 15] = v
     for q in range(0, 1440, 15):
         zeilen = [f"{q // 60:02d}:{q % 60:02d}"]
         if q in pq:
             a, b, k, n = pq[q]
-            zeilen.append(("Laden" if k >= 0 else "Entladen") + f": {_zahl(abs(k), 2)} kW" + (f" (davon Netz {_zahl(n, 2)} kW)" if n > 0.01 else ""))
-            zeilen.append(f"SOC geplant: {_zahl(b)} %")
+            zeilen.append(("Geplant laden" if k >= 0 else "Geplant entladen") + f": {_zahl(abs(k), 2)} kW" + (f" (davon Netz {_zahl(n, 2)} kW)" if n > 0.01 else ""))
+        if q in kq:
+            zeilen.append(("Tatsächlich geladen" if kq[q] >= 0 else "Tatsächlich entladen") + f": {_zahl(abs(kq[q]), 2)} kW")
+        if q in pq:
+            zeilen.append(f"SOC geplant: {_zahl(pq[q][1])} %")
         if q in iq:
-            zeilen.append(f"SOC gemessen: {_zahl(iq[q])} %")
-        if q in zq:
+            zeilen.append(f"SOC tatsächlich: {_zahl(iq[q])} %")
+        if q in zq and zq[q] is not None:
             zeilen.append(f"Ziel-SOC (Backup): {zq[q]} %")
         if len(zeilen) > 1:
             t.append(f'<rect class="hit" x="{x(q):.1f}" y="{oben}" width="{x(q + 15) - x(q):.1f}" height="{ph}" data-tip="{escape(chr(10).join(zeilen))}"/>')
     t.append("</svg>")
-    lg = [(FARBEN["rueck"], "Laden aus PV", "")] if any(k > 0 for _, k, _ in kw) else []
-    lg += [(FARBEN["netz"], "Laden aus dem Netz", "")] if any(n > 0.01 for _, _, n in kw) else []
-    lg += [(FARBEN["uebrige"], "Entladen", "")] if any(k < 0 for _, k, _ in kw) else []
+    schraffur = "background:repeating-linear-gradient(45deg,{f} 0 2px,transparent 2px 4px);border:1px solid {f};"
+    lg = [(FARBEN["rueck"], "Laden geplant", "schraffur")] if any(k > 0 for _, k, _ in kw) else []
+    lg += [(FARBEN["netz"], "davon aus dem Netz", "schraffur")] if any(n > 0.01 for _, _, n in kw) else []
+    lg += [(FARBEN["uebrige"], "Entladen geplant", "schraffur")] if any(k < 0 for _, k, _ in kw) else []
+    lg += [(FARBEN["rueck"], "Geladen tatsächlich", "")] if any(k > 0.02 for _, k in ist_kw) else []
+    lg += [(FARBEN["uebrige"], "Entladen tatsächlich", "")] if any(k < -0.02 for _, k in ist_kw) else []
     lg += [(FARBEN["solar"], "SOC geplant (rechts)", "dash")] if plan else []
-    lg += [(FARBEN["solar"], "SOC gemessen (rechts)", "")] if soc_ist else []
+    lg += [(FARBEN["solar"], "SOC tatsächlich (rechts)", "")] if soc_ist else []
     lg += [("#16201C", "Ziel-SOC Backup (rechts)", "")] if ziel else []
     legende = "".join(
         f'<span class="lg"><i style="background:{f};'
-        f'{"background:repeating-linear-gradient(90deg," + f + " 0 4px,transparent 4px 6px);" if art == "dash" else ""}"></i>{escape(n)}</span>'
+        + ("background:repeating-linear-gradient(90deg," + f + " 0 4px,transparent 4px 6px);" if art == "dash" else "")
+        + (schraffur.format(f=f) if art == "schraffur" else "")
+        + f'"></i>{escape(n)}</span>'
         for f, n, art in lg)
     return f'<div class="legende">{legende}</div><div class="scroll">{"".join(t)}</div>'

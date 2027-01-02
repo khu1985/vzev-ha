@@ -983,10 +983,12 @@ def test_batterie_diagramm():
     import diagramme
     from datetime import datetime as dt
     plan = [(0, 20.0, 20.0, 0.0), (240, 20.0, 50.0, 7.9), (720, 50.0, 80.0, 0.0), (1200, 80.0, 70.0, 0.0)]
-    h = diagramme.batterie_tag(plan, [(0, 21.0), (60, 20.5)], [(0, 240, 15), (240, 300, 50), (300, 1440, 49)], 25.0, jetzt=70)
-    assert "Laden aus dem Netz" in h and "Laden aus PV" in h and "Entladen" in h and "Ziel-SOC Backup" in h
-    assert "SOC geplant" in h and "SOC gemessen" in h and "Ziel-SOC (Backup): 50 %" in h
-    assert "Entladen: 10,00 kW" in h or "Entladen: 10.00 kW" in h      # 10 % von 25 kWh in 15 min = 10 kW
+    h = diagramme.batterie_tag(plan, [(0, 21.0), (60, 20.5)], [(0, 240, 15), (240, 300, 50), (300, 1440, 49)], 25.0, jetzt=70,
+                               ist_kw=[(0, -0.5), (15, 1.2)])
+    assert "davon aus dem Netz" in h and "Laden geplant" in h and "Entladen geplant" in h and "Ziel-SOC Backup" in h
+    assert "SOC geplant" in h and "SOC tatsächlich" in h and "Ziel-SOC (Backup): 50 %" in h
+    assert "Geladen tatsächlich" in h and "Entladen tatsächlich" in h and 'fill="url(#bs-pv)"' in h
+    assert "Geplant entladen: 10,00 kW" in h or "Geplant entladen: 10.00 kW" in h      # 10 % von 25 kWh in 15 min = 10 kW
     assert "keinen Batterieplan" in diagramme.batterie_tag()
     # Verbrauch: Prognose gestrichelt, gemessen durchgezogen
     h = diagramme.prognose_tag([(0, 30, 0, 0, 0)], verbrauch=[(0, 1.0)], verbrauch_ist=[(0, 1.2)])

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.4
+
+- Prognose, Diagramm «Batterie»: Geplantes Laden und Entladen ist schraffiert, was tatsächlich geladen oder entladen wurde (aus dem gemessenen Ladestand) ausgefüllt. Der Ladestand ist geplant gestrichelt und tatsächlich durchgezogen – jetzt über den ganzen Tag: Die App merkt sich den Plan jeder Viertelstunde, so bleibt auch für Vergangenes sichtbar, was geplant war.
+
 ## 0.25.3
 
 - Batteriesteuerung: Der Ziel-SOC (Backup) wechselt neu 1 Minute statt 5 Minuten vor einem neuen Abschnitt; der Sensor wird dafür um :14, :29, :44 und :59 geschrieben.

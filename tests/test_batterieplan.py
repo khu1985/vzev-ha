@@ -205,3 +205,24 @@ def test_morgen_mit_heutigen_preisen_annehmen(monkeypatch):
     annahme = []
     v = B.viertelstunden(None, {}, heute, annahme)
     assert annahme == [] and v[-1][1] == 20.0
+
+
+def test_plan_merken_fuer_geplant_und_tatsaechlich(tmp_path):
+    import sqlite3
+    from contextlib import contextmanager
+
+    @contextmanager
+    def db():
+        c = sqlite3.connect(tmp_path / "t.db")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+    t0 = datetime(2027, 1, 2, 9, 0)
+    plan = [dict(zeit=t0 + timedelta(minutes=15 * i), preis=30, modus="entladen", netz_kwh=0.0, soc=90 - i) for i in range(4)]
+    B.speichern(db, dict(plan=plan, soc=91, regeln=R), jetzt=t0)
+    # eine Viertelstunde später: neuer Plan ab 09:15, 09:00 bleibt wie geplant
+    B.speichern(db, dict(plan=[dict(p, soc=p["soc"] - 5) for p in plan[1:]], soc=88, regeln=R), jetzt=t0 + timedelta(minutes=15))
+    v = B.verlauf_tag(db, t0.date())
+    assert v[t0][:2] == (91, 90) and v[t0 + timedelta(minutes=15)][:2] == (88, 84) and v[t0][3] == 15

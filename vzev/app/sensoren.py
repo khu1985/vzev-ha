@@ -192,6 +192,10 @@ def berechnen(heute=None):
             return
         bp = batterieplan.berechnen(S.collector._db, cfg)   # ohne Plan: Reserve – nie einen alten Ladebefehl stehen lassen
         ab = batterieplan.mit_ziel(batterieplan.abschnitte(bp["plan"]), bp["soc"], bp["regeln"])
+        try:
+            batterieplan.speichern(S.collector._db, bp)
+        except Exception as e:  # noqa: BLE001 – nur für das Diagramm
+            log.debug("Batterieplan merken: %s", e)
         s.append(Sensor("batterie_backup_soc", "Batterie Backup-SOC empfohlen", bp["backup_soc"], "%", "", "measurement", "mdi:battery-sync",
                         {"modus": bp["modus"], "grund": bp["grund"], "ladestand": _r(bp["soc"], 0),
                          "plan": [{"von": a["von"].isoformat(), "bis": a["bis"].isoformat(), "modus": a["modus"], "backup_soc": a["ziel"],
